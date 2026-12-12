@@ -11,7 +11,7 @@
     <meta name="description" content="Lagerstyring, udløbsoversigt og prepper-planlægning.">
 
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="modern.css?v=8">
+    <link rel="stylesheet" href="modern.css?v=9">
 </head>
 
 <body>
@@ -43,6 +43,9 @@
                 </button>
                 <button class="nav-item" type="button" data-view="insights">
                     <span class="nav-icon" aria-hidden="true">↗</span><span>Statistik</span>
+                </button>
+                <button class="nav-item" type="button" data-view="prepper">
+                    <span class="nav-icon" aria-hidden="true">◇</span><span>Beredskab</span>
                 </button>
             </nav>
 
@@ -201,6 +204,54 @@
                 </section>
             </div>
 
+            <div id="prepperView" class="view">
+                <section class="prepper-hero">
+                    <div>
+                        <p class="eyebrow">Egen beredskab</p>
+                        <h2>Vær klar i mindst 72 timer</h2>
+                        <p>Baseret på danske beredskabsråd om at kunne klare dig selv i første fase af en krise eller større hændelse.</p>
+                    </div>
+                    <div class="prepper-score">
+                        <span>Samlet beredskab</span>
+                        <strong id="prepperOverallScore">0%</strong>
+                        <div class="prepper-progress"><div id="prepperProgressBar"></div></div>
+                    </div>
+                </section>
+
+                <section class="prepper-controls panel-card">
+                    <label>Voksne i husstanden<input id="prepperAdults" type="number" min="1" value="2"></label>
+                    <label>Børn i husstanden<input id="prepperChildren" type="number" min="0" value="0"></label>
+                    <label>Dage<input id="prepperDays" type="number" min="1" max="14" value="3"></label>
+                    <button id="calculatePrepperPlan" class="primary-button" type="button">Opdatér beredskab</button>
+                </section>
+
+                <section class="prepper-metrics">
+                    <article class="panel-card prepper-metric"><span>Vandbehov</span><strong id="prepperWaterNeed">27 liter</strong><p id="prepperWaterStock">0 liter på lager</p></article>
+                    <article class="panel-card prepper-metric"><span>Mad og måltider</span><strong id="prepperFoodCoverage">0 dage</strong><p id="prepperFoodNeed">18 måltider til 72 timer</p></article>
+                    <article class="panel-card prepper-metric"><span>Beredskabskontrol</span><strong id="prepperChecklistScore">0/12</strong><p>Kontrollerede forsyninger</p></article>
+                </section>
+
+                <section class="prepper-grid">
+                    <article class="panel-card">
+                        <div class="card-header"><div><p class="eyebrow">Forsyninger</p><h2>Dit beredskabslager</h2></div></div>
+                        <div id="prepperChecklist" class="prepper-checklist"></div>
+                    </article>
+                    <aside class="panel-card">
+                        <p class="eyebrow">Husk</p>
+                        <h2>Grundprincip</h2>
+                        <ul class="prepper-guidance">
+                            <li>Drikke- og anvendelsesvand: cirka <strong>3 liter pr. person pr. dag</strong>.</li>
+                            <li>Mad, der kan spises eller tilberedes uden strøm.</li>
+                            <li>Værktøj til lys, varme, kommunikation og opladning.</li>
+                            <li>Mediciner, førstehjælp og personligt nødvendigt udstyr.</li>
+                            <li>Kontanter, dokumentkopier, radio og batterier.</li>
+                        </ul>
+                        <a class="text-button" href="https://www.beredskabsstyrelsen.dk/" target="_blank" rel="noopener">Læs Beredskabsstyrelsens råd →</a>
+                        <p class="prepper-disclaimer">Rådgivningen er vejledende. Individuelle behov, medicin og særlige helbetingelser kan kræve mere.</p>
+                    </aside>
+                </section>
+            </div>
+
             <div id="insightsView" class="view">
                 <section class="insights-grid">
                     <article class="panel-card"><p class="eyebrow">Lagerstatus</p><h2>Værdi pr. kategori</h2><div id="categoryValueChart" class="category-value-chart"></div></article>
@@ -219,6 +270,7 @@
             <button class="mobile-nav-item" type="button" data-view="shopping"><span>✓</span><small>Indkøb</small></button>
             <button class="mobile-nav-item" type="button" data-view="locations"><span>⌖</span><small>Steder</small></button>
             <button class="mobile-nav-item" type="button" data-view="cloud"><span>☁</span><small>Sky</small></button>
+            <button class="mobile-nav-item" type="button" data-view="prepper"><span>◇</span><small>Beredskab</small></button>
         </nav>
     </div>
 
@@ -231,7 +283,7 @@
                 <label class="full">Produktnavn<input id="itemName" type="text" required placeholder="Eksempel: Tomatkonserves"></label>
                 <label>Antal<input id="itemQuantity" type="number" min="1" value="1" required></label>
                 <label>Pris pr. stk.<input id="itemPrice" type="number" min="0" step="0.01" value="0"></label>
-                <label>Kategori<select id="itemCategory"><option>Tørvarer</option><option>Konserves</option><option>Frost</option><option>Køl</option><option>Drikkevarer</option><option>Medicinsk</option><option>Personlig pleje</option><option>Andet</option></select></label>
+                <label>Kategori<select id="itemCategory"><option>Tørvarer</option><option>Konserves</option><option>Frost</option><option>Køl</option><option>Drikkevarer</option><option>Vand</option><option>Medicinsk</option><option>Personlig pleje</option><option>Andet</option></select></label>
                 <label>Minimumsbeholdning<input id="itemMinimum" type="number" min="0" value="0"></label>
                 <label>Udløbsdato<input id="itemExpiry" type="date"></label>
                 <label>Lokation<select id="storageLocation"></select></label>
@@ -250,8 +302,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="cloud.js?v=8"></script>
-    <script src="modern.js?v=8"></script>
+    <script src="cloud.js?v=9"></script>
+    <script src="modern.js?v=9"></script>
 </body>
 
 </html>

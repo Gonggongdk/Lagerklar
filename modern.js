@@ -2,6 +2,7 @@ const KEYS = {
   inventory: "lagerklar_inventory",
   locations: "lagerklar_locations",
   shopping: "lagerklar_shopping",
+  prepper: "lagerklar_prepper",
   theme: "lagerklar_theme"
 };
 
@@ -57,12 +58,22 @@ shopping = shopping.filter(item => item && typeof item === "object").map(item =>
   sourceItemId: item.sourceItemId ?? null
 })).filter(item => item.name);
 
+let prepperState = readJson(KEYS.prepper, null);
+if (!prepperState || typeof prepperState !== "object") {
+  prepperState = { adults: 2, children: 0, days: 3, checked: {} };
+}
+prepperState.adults = Math.max(1, Number(prepperState.adults) || 2);
+prepperState.children = Math.max(0, Number(prepperState.children) || 0);
+prepperState.days = Math.max(1, Number(prepperState.days) || 3);
+prepperState.checked = prepperState.checked && typeof prepperState.checked === "object" ? prepperState.checked : {};
+
 const el = id => document.getElementById(id);
 
 function saveAll() {
   saveJson(KEYS.inventory, inventory);
   saveJson(KEYS.locations, locations);
   saveJson(KEYS.shopping, shopping);
+  saveJson(KEYS.prepper, prepperState);
 
   if (window.LagerklarCloud?.isConnected()) {
     clearTimeout(saveAll.cloudTimer);
@@ -108,7 +119,8 @@ function switchView(viewName) {
     shopping: ["Indkøbsliste", "Hvad skal købes?"],
     locations: ["Lokationer", "Opbevaring"],
     cloud: ["Sky og familie", "Synkroniser dit hjem"],
-    insights: ["Statistik", "Indsigt og beredskab"]
+    insights: ["Statistik", "Indsigt og beredskab"],
+    prepper: ["Beredskab", "Minimumbeskyttet i 72 timer"]
   };
   const [eyebrow, title] = titles[viewName] ?? ["Overblik", "Lagerklar"];
   el("viewEyebrow").textContent = eyebrow; el("viewTitle").textContent = title;
@@ -433,7 +445,7 @@ window.addEventListener("lagerklar:data-synced", () => {
 setTimeout(updateCloudUi, 300);
 
 function render() {
-  renderDashboard(); renderInventory(); renderExpiry(); renderLocations(); renderInsights(); renderShopping();
+  renderDashboard(); renderInventory(); renderExpiry(); renderLocations(); renderInsights(); renderShopping(); renderPrepper();
 }
 
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
@@ -603,3 +615,89 @@ render();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(console.error));
 }
+
+const PREPPER_CHECKLIST = [
+  { id: "water", title: "Vand", detail: "Drikkevand og vand til basale fornødenheder" },
+  { id: "food", title: "Mad", detail: "Holdbar mad uden eller med få fødevarebehandlinger" },
+  { id: "cooking", title: "Madlavning", detail: "Sikker alternativ varme eller komfurunderstøttelse" },
+  { id: "medicine", title: "Medicin", detail: "Nødvendig medicin og ordentlig doseringsoversigt" },
+  { id: "firstaid", title: "Førstehjælp", detail: "Komplet førstehjælpssæt og forbindinger" },
+  { id: "light", title: "Lys", detail: "Lommelygte eller lampe med ekstra batterier" },
+  { id: "radio", title: "Radio", detail: "Bærbar radio, også med batteri eller hånddrev" },
+  { id: "power", title: "Strøm", detail: "Powerbank, oplader og reservebatterier" },
+  { id: "warmth", title: "Varme", detail: "Varme tøj, tæpper og alternativ varmekilde" },
+  { id: "hygiene", title: "Hygiejne", detail: "Vand, sæbe, toiletartikler og affaldshåndtering" },
+  { id: "cash", title: "Kontanter", detail: "Små sedler og mønter, hvis kort ikke virker" },
+  { id: "documents", title: "Dokumenter", detail: "Vigtige kopier, adresser og kontaktoplysninger" }
+];
+
+function renderPrepper() {
+  const adultsInput = el("prepperAdults");
+  const childrenInput = el("prepperChildren");
+  const daysInput = el("prepperDays");
+  if (!adultsInput || !childrenInput || !daysInput) return;
+
+  adultsInput.value = prepperState.adults;
+  childrenInput.value = prepperState.children;
+  daysInput.value = prepperState.days;
+
+  const people = prepperState.adults + prepperState.children;
+  const days = prepperState.days;
+  const waterNeed = people * days * 3;
+
+  const waterStock = inventory
+    .filter(item => item.category === "Vand" || item.category === "Drikkevarer")
+    .reduce((sum, item) => sum + item.quantity, 0);
+
+  const foodStock = inventory
+    .filter(item => ["Tørvarer", "Konserves", "Frost", "Køl", "Drikkevarer"].includes(item.category))
+    .reduce((sum, item) => sum + item.quantity, 0);
+  const mealNeed = people * days * 3;
+  const foodDays = people ? Math.floor(foodStock / (people * 3)) : 0;
+
+  el("prepperWaterNeed").textContent = `${waterNeed} liter`;
+  el("prepperWaterStock").textContent = `${waterStock} liter/enheder på lager`;
+  el("prepperFoodCoverage").textContent = `${foodDays} dage`;
+  el("prepperFoodNeed").textContent = `${mealNeed} måltidsenheder efter 3 måltider pr. person`;
+
+  const checkedCount = PREPPER_CHECKLIST.filter(item => prepperState.checked[item.id]).length;
+  el("prepperChecklistScore").textContent = `${checkedCount}/${PREPPER_CHECKLIST.length}`;
+
+  const waterScore = Math.min(1, waterStock / waterNeed);
+  const foodScore = Math.min(1, foodStock / mealNeed);
+  const checklistScore = checkedCount / PREPPER_CHECKLIST.length;
+  const overall = Math.round(((waterScore + foodScore + checklistScore) / 3) * 100);
+  el("prepperOverallScore").textContent = `${overall}%`;
+  el("prepperProgressBar").style.width = `${overall}%`;
+
+  el("prepperChecklist").innerHTML = PREPPER_CHECKLIST.map(item => {
+    const checked = Boolean(prepperState.checked[item.id]);
+    return `
+      <button class="prepper-check-row ${checked ? "checked" : ""}" type="button" data-prepper-check="${item.id}" aria-pressed="${checked}">
+        <span class="prepper-check">${checked ? "✓" : ""}</span>
+        <span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></span>
+      </button>`;
+  }).join("");
+}
+
+function updatePrepperPlan() {
+  prepperState.adults = Math.max(1, Number(el("prepperAdults").value) || 1);
+  prepperState.children = Math.max(0, Number(el("prepperChildren").value) || 0);
+  prepperState.days = Math.max(1, Math.min(14, Number(el("prepperDays").value) || 3));
+  el("prepperDays").value = prepperState.days;
+  saveAll();
+  renderPrepper();
+  toast("Beredskabsplan opdateret");
+}
+
+el("calculatePrepperPlan")?.addEventListener("click", updatePrepperPlan);
+
+el("prepperChecklist")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-prepper-check]");
+  if (!button) return;
+  const id = button.dataset.prepperCheck;
+  prepperState.checked[id] = !prepperState.checked[id];
+  saveAll();
+  renderPrepper();
+  toast(prepperState.checked[id] ? "Forsyning markeret som klar" : "Markering fjernet");
+});
