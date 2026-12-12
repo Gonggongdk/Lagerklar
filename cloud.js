@@ -51,32 +51,45 @@
 
   async function initialize() {
     const config = readConfig();
-    if (!config?.url || !config?.anonKey || !window.supabase?.createClient) {
-      notify("Cloud-sync er endnu ikke konfigureret", "warning");
+    const supabaseLibrary = globalThis.supabase || window.supabase;
+    const createClient = supabaseLibrary?.createClient;
+
+    if (!config?.url || !config?.anonKey || !createClient) {
+      notify("Supabase-klienten er ikke indlæst", "warning");
       updateStatus(false);
       return false;
     }
 
-    state.client = window.supabase.createClient(config.url, config.anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-    });
+    try {
+      state.client = createClient(config.url, config.anonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
 
-    const { data: sessionData } = await state.client.auth.getSession();
-    state.user = sessionData?.session?.user ?? null;
+      if (!state.client?.auth) {
+        throw new Error("Autentiseringsmodulet blev ikke indlæst");
+      }
 
-    state.client.auth.onAuthStateChange((_event, session) => {
-      state.user = session?.user ?? null;
-      if (state.user) ensureHousehold().then(() => { subscribeToChanges(); syncAll(); });
-      else updateStatus(false);
-    });
+      const { data: sessionData } = await state.client.auth.getSession();
+      state.user = sessionData?.session?.user ?? null;
 
-    updateStatus(Boolean(state.user));
-    if (state.user) {
-      await ensureHousehold();
-      subscribeToChanges();
-      await syncAll();
+      state.client.auth.onAuthStateChange((_event, session) => {
+        state.user = session?.user ?? null;
+        if (state.user) ensureHousehold().then(() => { subscribeToChanges(); syncAll(); });
+        else updateStatus(false);
+      });
+
+      updateStatus(Boolean(state.user));
+      if (state.user) {
+        await ensureHousehold();
+        subscribeToChanges();
+        await syncAll();
+      }
+      return true;
+    } catch (error) {
+      notify("Fejl under initialisering: " + error.message, "danger");
+      updateStatus(false);
+      return false;
     }
-    return true;
   }
 
   function updateStatus(connected) {
@@ -147,6 +160,8 @@
   }
 
   async function signIn(email) {
+    const normalizedEmail = String(email).trim().toLowerCase();
+
     if (!state.client) {
       const initialized = await initialize();
       if (!initialized || !state.client) {
@@ -154,19 +169,46 @@
       }
     }
 
-    const request = state.client.auth.signInWithOtp({
-      email: String(email).trim().toLowerCase(),
-      options: {
-        emailRedirectTo: "https://gonggongdk.github.io/Lagerklar/",
-        shouldCreateUser: true
+    if (typeof state.client?.auth?.signInWithOtp === "function") {
+      const request = state.client.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: {
+          emailRedirectTo: "https://gonggongdk.github.io/Lagerklar/",
+          shouldCreateUser: true
+        }
+      });
+
+      const timeout = new Promise((resolve) => {
+        setTimeout(() => resolve({ error: new Error("Supabase svarede ikke inden for 15 sekunder") }), 15000);
+      });
+
+      return Promise.race([request, timeout]);
+    }
+
+    try {
+      const config = readConfig();
+      const response = await fetch(`${config.url}/auth/v1/otp`, {
+        method: "POST",
+        headers: {
+          "apikey": config.anonKey,
+          "Authorization": `Bearer ${config.anonKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          create_user: true,
+          redirect_to: "https://gonggongdk.github.io/Lagerklar/"
+        })
+      });
+
+      if (!response.ok) {
+        const body = await response.text();
+        return { error: new Error(body || `Loginfejl (${response.status})`) };
       }
-    });
-
-    const timeout = new Promise((resolve) => {
-      setTimeout(() => resolve({ error: new Error("Supabase svarede ikke inden for 15 sekunder") }), 15000);
-    });
-
-    return Promise.race([request, timeout]);
+      return { data: {}, error: null };
+    } catch (error) {
+      return { error };
+    }
   }
 
   async function signOut() {
