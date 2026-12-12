@@ -147,15 +147,26 @@
   }
 
   async function signIn(email) {
-    if (!state.client) return { error: new Error("Supabase er ikke konfigureret") };
+    if (!state.client) {
+      const initialized = await initialize();
+      if (!initialized || !state.client) {
+        return { error: new Error("Skyforbindelsen kunne ikke startes") };
+      }
+    }
 
-    return state.client.auth.signInWithOtp({
+    const request = state.client.auth.signInWithOtp({
       email: String(email).trim().toLowerCase(),
       options: {
         emailRedirectTo: "https://gonggongdk.github.io/Lagerklar/",
         shouldCreateUser: true
       }
     });
+
+    const timeout = new Promise((resolve) => {
+      setTimeout(() => resolve({ error: new Error("Supabase svarede ikke inden for 15 sekunder") }), 15000);
+    });
+
+    return Promise.race([request, timeout]);
   }
 
   async function signOut() {

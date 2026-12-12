@@ -1,7 +1,7 @@
 // Lagerklar Service Worker
 // Version 1.0
 
-const CACHE_NAME = "lagerklar-v10";
+const CACHE_NAME = "lagerklar-v11";
 
 const FILES_TO_CACHE = [
     "./",

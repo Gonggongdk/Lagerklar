@@ -423,11 +423,17 @@ el("sendCloudLogin")?.addEventListener("click", async () => {
     status.className = "cloud-login-status";
   }
 
-  const { error } = await window.LagerklarCloud.signIn(email);
+  let result;
+  try {
+    result = await window.LagerklarCloud.signIn(email);
+  } catch (error) {
+    result = { error };
+  }
 
   button.disabled = false;
   button.querySelector("span").textContent = "Send loginlink igen";
 
+  const { error } = result;
   if (error) {
     if (status) {
       status.textContent = "Kunne ikke sende: " + error.message;
