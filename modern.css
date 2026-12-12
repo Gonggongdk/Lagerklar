@@ -172,6 +172,27 @@ button { cursor: pointer; }
 .mobile-nav { display: none; }
 .empty-state { min-height: 180px; display: grid; place-items: center; text-align: center; color: var(--muted); }
 
+.shopping-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, .55fr); gap: 14px; }
+.shopping-form { display: grid; grid-template-columns: minmax(180px, 1fr) 110px auto; align-items: end; gap: 10px; margin-bottom: 14px; }
+.shopping-form label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 750; }
+.shopping-form input { height: 42px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); color: var(--text); padding: 0 11px; }
+.shopping-form input:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(49,94,251,.09); }
+.shopping-list { display: grid; }
+.shopping-row { min-height: 62px; display: grid; grid-template-columns: 36px minmax(0,1fr) 34px; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+.shopping-row:first-child { border-top: 0; }
+.shopping-row.checked .shopping-name strong { text-decoration: line-through; color: var(--muted); }
+.shopping-check { width: 26px; height: 26px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: white; }
+.shopping-row.checked .shopping-check { border-color: var(--primary); background: var(--primary); }
+.shopping-name strong { display: block; }
+.shopping-name span { color: var(--muted); font-size: 12px; }
+.shopping-remove { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 20px; }
+.shopping-remove:hover { background: var(--red-soft); color: var(--red); }
+.suggestion-list { display: grid; }
+.suggestion-row { min-height: 64px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+.suggestion-row:first-child { border-top: 0; }
+.suggestion-row strong { display: block; }
+.suggestion-row span { color: var(--muted); font-size: 11px; }
+
 @media (max-width: 1100px) {
   .app-shell { grid-template-columns: 84px minmax(0,1fr); }
   .sidebar { align-items: center; padding-inline: 12px; }
@@ -194,7 +215,7 @@ button { cursor: pointer; }
   #headerSearch { display: none; }
   #headerAdd span:last-child { display: none; }
   #headerAdd { width: 42px; padding: 0; }
-  .dashboard-grid, .location-layout, .insights-grid { grid-template-columns: 1fr; }
+  .dashboard-grid, .location-layout, .insights-grid, .shopping-layout { grid-template-columns: 1fr; }
   .inventory-toolbar { grid-template-columns: 1fr 1fr; }
   .search-field { grid-column: 1 / -1; }
   .inventory-row { grid-template-columns: 44px minmax(120px,1fr) 80px auto; }
@@ -202,7 +223,7 @@ button { cursor: pointer; }
   .inventory-row .inventory-cell.quantity-cell { display: block; }
   .expiry-list .expiry-row { grid-template-columns: 44px minmax(140px,1fr) auto; }
   .expiry-list .expiry-row .expiry-location, .expiry-list .expiry-row .expiry-category { display: none; }
-  .mobile-nav { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: 12px; height: 64px; display: grid; grid-template-columns: repeat(4,1fr); border: 1px solid var(--line); border-radius: 17px; background: var(--surface); box-shadow: 0 12px 35px rgba(24,33,47,.14); }
+  .mobile-nav { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: 12px; height: 64px; display: grid; grid-template-columns: repeat(5,1fr); border: 1px solid var(--line); border-radius: 17px; background: var(--surface); box-shadow: 0 12px 35px rgba(24,33,47,.14); }
   .mobile-nav-item { border: 0; background: transparent; color: var(--muted); display: grid; place-content: center; gap: 2px; }
   .mobile-nav-item span { font-size: 17px; }
   .mobile-nav-item small { font-size: 9px; font-weight: 800; }
@@ -227,4 +248,9 @@ button { cursor: pointer; }
   .modal-card { width: 100%; max-height: 92vh; border-radius: 20px 20px 0 0; }
   .table-wrap { display: none; }
   .toast { left: 12px; right: 12px; bottom: 88px; }
+}
+
+@media (max-width: 420px) {
+  .shopping-form { grid-template-columns: 1fr 90px; }
+  .shopping-form .primary-button { grid-column: 1 / -1; }
 }

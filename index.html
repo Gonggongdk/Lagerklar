@@ -35,6 +35,9 @@
                 <button class="nav-item" type="button" data-view="locations">
                     <span class="nav-icon" aria-hidden="true">⌖</span><span>Lokationer</span>
                 </button>
+                <button class="nav-item" type="button" data-view="shopping">
+                    <span class="nav-icon" aria-hidden="true">✓</span><span>Indkøbsliste</span>
+                </button>
                 <button class="nav-item" type="button" data-view="insights">
                     <span class="nav-icon" aria-hidden="true">↗</span><span>Statistik</span>
                 </button>
@@ -140,6 +143,31 @@
                 </section>
             </div>
 
+            <div id="shoppingView" class="view">
+                <section class="shopping-layout">
+                    <article class="panel-card">
+                        <div class="card-header">
+                            <div><p class="eyebrow">Planlæg indkøb</p><h2>Indkøbsliste</h2></div>
+                            <button id="clearCheckedShopping" class="text-button" type="button">Fjern færdige</button>
+                        </div>
+                        <form id="shoppingForm" class="shopping-form">
+                            <label><span>Vare</span><input id="shoppingName" type="text" required placeholder="Eksempel: Havregryn"></label>
+                            <label><span>Antal</span><input id="shoppingQuantity" type="number" min="1" value="1" required></label>
+                            <button class="primary-button" type="submit">Tilføj</button>
+                        </form>
+                        <div id="shoppingList" class="shopping-list"></div>
+                    </article>
+
+                    <aside class="panel-card shopping-suggestions">
+                        <div class="card-header">
+                            <div><p class="eyebrow">Automatisk forslag</p><h2>Lav beholdning</h2></div>
+                            <button id="addLowStockShopping" class="secondary-button" type="button">Tilføj alle</button>
+                        </div>
+                        <div id="lowStockShoppingList" class="suggestion-list"></div>
+                    </aside>
+                </section>
+            </div>
+
             <div id="insightsView" class="view">
                 <section class="insights-grid">
                     <article class="panel-card"><p class="eyebrow">Lagerstatus</p><h2>Værdi pr. kategori</h2><div id="categoryValueChart" class="category-value-chart"></div></article>
@@ -155,6 +183,7 @@
             <button class="mobile-nav-item active" type="button" data-view="dashboard"><span>⌂</span><small>Overblik</small></button>
             <button class="mobile-nav-item" type="button" data-view="inventory"><span>▦</span><small>Lager</small></button>
             <button class="mobile-nav-item" type="button" data-view="expiry"><span>◷</span><small>Udløb</small></button>
+            <button class="mobile-nav-item" type="button" data-view="shopping"><span>✓</span><small>Indkøb</small></button>
             <button class="mobile-nav-item" type="button" data-view="locations"><span>⌖</span><small>Steder</small></button>
         </nav>
     </div>
