@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="da">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Lagerklar</title>
+
+    <meta name="theme-color" content="#111827">
+    <meta name="description" content="Lagerstyring, udløbsoversigt og prepper-planlægning.">
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+    <div class="app">
+
+        <header class="header">
+
+            <div>
+                <h1>Lagerklar</h1>
+                <p>Hold styr på dit lager, reducer madspild og vær forberedt.</p>
+            </div>
+
+            <button id="themeToggle" class="icon-btn" type="button" aria-label="Skift tema" title="Skift tema">
+                🌙
+            </button>
+
+        </header>
+
+        <nav class="tabs" aria-label="Hovedmenu">
+
+            <button data-tab="dashboard" class="tab active" type="button">Dashboard</button>
+            <button data-tab="inventory" class="tab" type="button">Produkter</button>
+            <button data-tab="locations" class="tab" type="button">Lokationer</button>
+            <button data-tab="fefo" class="tab" type="button">FEFO</button>
+            <button data-tab="prepper" class="tab" type="button">Prepper</button>
+            <button data-tab="stats" class="tab" type="button">Statistik</button>
+
+        </nav>
+
+        <main>
+
+            <!-- DASHBOARD -->
+
+            <section id="dashboard" class="tab-content active">
+
+                <div class="card-grid">
+
+                    <div class="card">
+                        <h3>Varer</h3>
+                        <span id="dashboardItems">0</span>
+                    </div>
+
+                    <div class="card">
+                        <h3>Lagerværdi</h3>
+                        <span id="dashboardValue">0 kr.</span>
+                    </div>
+
+                    <div class="card">
+                        <h3>Udløber snart</h3>
+                        <span id="dashboardExpiring">0</span>
+                    </div>
+
+                    <div class="card">
+                        <h3>Lokationer</h3>
+                        <span id="dashboardLocations">4</span>
+                    </div>
+
+                </div>
+
+                <div class="panel">
+
+                    <h2>Hurtigt overblik</h2>
+
+                    <div id="quickOverview"></div>
+
+                </div>
+
+            </section>
+
+            <!-- LAGER -->
+
+            <section id="inventory" class="tab-content">
+
+                <div class="panel">
+
+                    <h2>Tilføj vare</h2>
+
+                    <form id="itemForm">
+
+                        <div class="form-grid">
+
+                            <input
+                                id="itemName"
+                                placeholder="Produktnavn"
+                                required
+                            >
+
+                            <input
+                                id="itemQuantity"
+                                type="number"
+                                min="1"
+                                placeholder="Antal"
+                                required
+                            >
+
+                            <input
+                                id="itemPrice"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder="Pris"
+                            >
+
+                            <input
+                                id="itemExpiry"
+                                type="date"
+                            >
+
+                            <select id="itemCategory">
+
+                                <option>Tørvarer</option>
+
+                                <option>Konserves</option>
+
+                                <option>Frost</option>
+
+                                <option>Køl</option>
+
+                                <option>Drikkevarer</option>
+
+                                <option>Medicinsk</option>
+
+                                <option>Andet</option>
+
+                            </select>
+
+                            <select id="storageLocation">
+    <option>Kælder</option>
+    <option>Køkken</option>
+    <option>Fryser</option>
+    <option>Køleskab</option>
+</select>
+
+<select id="rackLocation">
+    <option>Reol A</option>
+</select>
+
+<select id="shelfLocation">
+    <option>Hylde 1</option>
+</select>
+
+                        </div>
+
+                        <button type="submit" class="primary-btn">
+                            Gem vare
+                        </button>
+
+                    </form>
+
+                </div>
+
+                <div class="panel">
+
+                    <div class="section-header">
+
+                        <h2>Lager</h2>
+
+                        <input
+                            id="searchInput"
+                            placeholder="Søg..."
+                        >
+
+                    </div>
+
+                    <div id="inventoryList"></div>
+
+                </div>
+
+            </section>
+
+            <!-- LOKATIONER -->
+
+            <section id="locations" class="tab-content">
+
+                <div class="panel">
+
+                    <h2>Administrér lokationer</h2>
+
+                    <p class="location-description">
+                        Opret lagersteder, reoler/skabe og hylder/pladser for dine produkter.
+                    </p>
+
+                    <div class="form-grid">
+                        <input id="newStorageLocation" placeholder="Ny lokation, fx Garage">
+                        <button id="addStorageLocation" type="button" class="primary-btn">Tilføj lokation</button>
+
+                        <select id="rackStorageLocation"></select>
+                        <input id="newRackLocation" placeholder="Ny reol/skab, fx Reol B">
+                        <button id="addRackLocation" type="button" class="primary-btn">Tilføj reol/skab</button>
+
+                        <select id="shelfStorageLocation"></select>
+                        <select id="shelfRackLocation"></select>
+                        <input id="newShelfLocation" placeholder="Ny hylde/plads, fx Hylde 3">
+                        <button id="addShelfLocation" type="button" class="primary-btn">Tilføj hylde/plads</button>
+                    </div>
+
+                    <div id="locationList" class="location-list"></div>
+
+                </div>
+
+            </section>
+
+            <!-- FEFO -->
+
+            <section id="fefo" class="tab-content">
+
+                <div class="panel">
+
+                    <h2>Brug først</h2>
+
+                    <p>
+                        Produkter sorteret efter
+                        First Expired First Out.
+                    </p>
+
+                    <div id="fefoList"></div>
+
+                </div>
+
+            </section>
+
+            <!-- PREPPER -->
+
+            <section id="prepper" class="tab-content">
+
+                <div class="panel">
+
+                    <h2>Prepper-beregner</h2>
+
+                    <div class="form-grid">
+
+                        <input
+                            id="prepperPeople"
+                            type="number"
+                            value="4"
+                            min="1"
+                            placeholder="Personer"
+                        >
+
+                        <input
+                            id="prepperDays"
+                            type="number"
+                            value="30"
+                            min="1"
+                            placeholder="Dage"
+                        >
+
+                    </div>
+
+                    <button
+                        id="calculatePrepper"
+                        class="primary-btn"
+                    >
+                        Beregn
+                    </button>
+
+                </div>
+
+                <div class="panel">
+
+                    <div id="prepperResults">
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- STATISTIK -->
+
+            <section id="stats" class="tab-content">
+
+                <div class="panel">
+
+                    <h2>Lagerstatistik</h2>
+
+                    <div id="statsContent"></div>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+    <script src="app.js"></script>
+
+</body>
+
+</html>
