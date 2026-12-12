@@ -74,13 +74,22 @@
 
       state.client.auth.onAuthStateChange((_event, session) => {
         state.user = session?.user ?? null;
-        if (state.user) ensureHousehold().then(() => { subscribeToChanges(); syncAll(); });
-        else updateStatus(false);
+        if (state.user) {
+          ensureHousehold().then(async () => {
+            await loadInviteCode();
+            subscribeToChanges();
+            await syncAll();
+          });
+        } else {
+          state.inviteCode = null;
+          updateStatus(false);
+        }
       });
 
       updateStatus(Boolean(state.user));
       if (state.user) {
         await ensureHousehold();
+        await loadInviteCode();
         subscribeToChanges();
         await syncAll();
       }
@@ -99,7 +108,7 @@
       badge.className = `status-pill ${connected ? "" : "warning"}`;
     }
     const householdCode = document.getElementById("householdCode");
-    if (householdCode) householdCode.textContent = state.inviteCode || state.householdId || "Log ind for at se kode";
+    if (householdCode) householdCode.textContent = state.inviteCode || (connected ? "Henter kode…" : "Log ind for at se kode");
 
     window.dispatchEvent(new CustomEvent("lagerklar:cloud-status", {
       detail: {
@@ -148,11 +157,15 @@
       return null;
     }
 
-    await state.client.from("household_members").insert({
+    const { error: memberError } = await state.client.from("household_members").insert({
       household_id: household.id,
       user_id: state.user.id,
       role: "owner"
     });
+    if (memberError) {
+      notify("Kunne ikke tilføje dig til husstanden: " + memberError.message, "danger");
+      return null;
+    }
 
     state.householdId = household.id;
     localStorage.setItem(HOUSEHOLD_KEY, household.id);
@@ -214,13 +227,18 @@
   async function signOut() {
     if (state.client) await state.client.auth.signOut();
     state.user = null;
+    state.householdId = null;
+    state.inviteCode = null;
+    localStorage.removeItem(HOUSEHOLD_KEY);
     updateStatus(false);
   }
 
   async function syncAll() {
     if (!state.client || !state.user || !state.householdId || state.syncing) return;
     state.syncing = true;
-    notify("Synkroniserer…", "info");
+    const badge = document.getElementById("cloudStateBadge");
+    if (badge) badge.textContent = "Synkroniserer…";
+    notify("Synkroniserer lager, lokationer og indkøbsliste…", "info");
 
     try {
       await pullAll();
@@ -229,11 +247,11 @@
       await pushShopping();
       await pullAll();
       updateStatus(true);
-      notify("Alt lager er synkroniseret", "success");
+      notify("Lager, lokationer og indkøbsliste er synkroniseret", "success");
     } catch (error) {
       console.error(error);
-      notify("Synkronisering mislykkedes", "danger");
-      updateStatus(true);
+      if (badge) badge.textContent = "Synkronisering fejlede";
+      notify("Synkronisering mislykkedes: " + error.message, "danger");
     } finally {
       state.syncing = false;
     }
@@ -244,7 +262,7 @@
     if (!Array.isArray(inventory)) return;
 
     if (inventory.length) {
-      await state.client.from("inventory_items").upsert(
+      const { error } = await state.client.from("inventory_items").upsert(
         inventory.map(item => ({
           id: String(item.id),
           household_id: state.householdId,
@@ -252,28 +270,32 @@
           updated_at: new Date().toISOString()
         }))
       );
+      if (error) throw error;
     }
 
-    const { data: cloudRows } = await state.client
+    const { data: cloudRows, error } = await state.client
       .from("inventory_items")
       .select("id")
       .eq("household_id", state.householdId);
+    if (error) throw error;
 
     const localIds = new Set(inventory.map(item => String(item.id)));
     const staleIds = (cloudRows || []).map(row => row.id).filter(id => !localIds.has(String(id)));
     if (staleIds.length) {
-      await state.client.from("inventory_items").delete().in("id", staleIds);
+      const { error: deleteError } = await state.client.from("inventory_items").delete().in("id", staleIds);
+      if (deleteError) throw deleteError;
     }
   }
 
   async function pushLocations() {
     const locations = JSON.parse(localStorage.getItem("lagerklar_locations") || "null");
     if (!locations) return;
-    await state.client.from("location_sets").upsert({
+    const { error } = await state.client.from("location_sets").upsert({
       household_id: state.householdId,
       data: locations,
       updated_at: new Date().toISOString()
     });
+    if (error) throw error;
   }
 
   async function pushShopping() {
@@ -281,7 +303,7 @@
     if (!Array.isArray(shopping)) return;
 
     if (shopping.length) {
-      await state.client.from("shopping_items").upsert(
+      const { error } = await state.client.from("shopping_items").upsert(
         shopping.map(item => ({
           id: String(item.id),
           household_id: state.householdId,
@@ -289,17 +311,20 @@
           updated_at: new Date().toISOString()
         }))
       );
+      if (error) throw error;
     }
 
-    const { data: cloudRows } = await state.client
+    const { data: cloudRows, error } = await state.client
       .from("shopping_items")
       .select("id")
       .eq("household_id", state.householdId);
+    if (error) throw error;
 
     const localIds = new Set(shopping.map(item => String(item.id)));
     const staleIds = (cloudRows || []).map(row => row.id).filter(id => !localIds.has(String(id)));
     if (staleIds.length) {
-      await state.client.from("shopping_items").delete().in("id", staleIds);
+      const { error: deleteError } = await state.client.from("shopping_items").delete().in("id", staleIds);
+      if (deleteError) throw deleteError;
     }
   }
 
@@ -309,6 +334,9 @@
       state.client.from("location_sets").select("data").eq("household_id", state.householdId).maybeSingle(),
       state.client.from("shopping_items").select("id,data").eq("household_id", state.householdId)
     ]);
+    for (const result of [inventoryResult, locationsResult, shoppingResult]) {
+      if (result.error) throw result.error;
+    }
 
     if (inventoryResult.data?.length) {
       localStorage.setItem("lagerklar_inventory", JSON.stringify(inventoryResult.data.map(row => row.data)));
@@ -323,17 +351,27 @@
   }
 
   async function loadInviteCode() {
-    if (!state.client || !state.householdId) return;
-    const { data } = await state.client
+    if (!state.client || !state.householdId) return { error: new Error("Ingen husstand er valgt") };
+    const { data, error } = await state.client
       .from("households")
       .select("invite_code")
       .eq("id", state.householdId)
       .maybeSingle();
-    if (data?.invite_code) {
-      state.inviteCode = data.invite_code;
-      const householdCode = document.getElementById("householdCode");
-      if (householdCode) householdCode.textContent = state.inviteCode;
+
+    if (error) {
+      notify("Kunne ikke hente familiekoden: " + error.message, "danger");
+      return { error };
     }
+    if (!data?.invite_code) {
+      const message = "Ingen familiekode blev fundet. Kontrollér Supabase-opsætningen.";
+      notify(message, "warning");
+      return { error: new Error(message) };
+    }
+
+    state.inviteCode = data.invite_code;
+    const householdCode = document.getElementById("householdCode");
+    if (householdCode) householdCode.textContent = state.inviteCode;
+    return { inviteCode: state.inviteCode };
   }
 
   async function joinHousehold(inviteCode) {
@@ -341,18 +379,21 @@
     const { data, error } = await state.client.rpc("join_household_by_invite", {
       p_invite_code: String(inviteCode).trim()
     });
-    if (error) {
-      return { error: new Error(error.message) };
-    }
-    state.householdId = data.household_id;
+    if (error) return { error: new Error(error.message) };
+
+    // Supabase RPC returnerer SQL-funktionens uuid direkte som en streng.
+    const joinedHouseholdId = typeof data === "string" ? data : data?.household_id;
+    if (!joinedHouseholdId) return { error: new Error("Supabase returnerede ikke en husstands-id") };
+
+    state.householdId = joinedHouseholdId;
+    state.inviteCode = null;
     localStorage.setItem(HOUSEHOLD_KEY, state.householdId);
+    await loadInviteCode();
     notify("Du er blevet medlem af husstanden", "success");
     await syncAll();
     return { householdId: state.householdId };
   }
 
-  // modern.js bruger LagerklarCloud; den tidligere udgave eksponerede kun lagerklarSync.
-  // Eksponér derfor det aktuelle API-navn og behold det gamle alias for kompatibilitet.
   window.LagerklarCloud = {
     initialize,
     signIn,
@@ -363,6 +404,7 @@
     getConfig: readConfig,
     getUser: () => state.user,
     getHouseholdId: () => state.householdId,
+    getInviteCode: () => state.inviteCode,
     isConnected: () => Boolean(state.user && state.householdId)
   };
 
