@@ -38,6 +38,9 @@
                 <button class="nav-item" type="button" data-view="shopping">
                     <span class="nav-icon" aria-hidden="true">✓</span><span>Indkøbsliste</span>
                 </button>
+                <button class="nav-item" type="button" data-view="cloud">
+                    <span class="nav-icon" aria-hidden="true">☁</span><span>Sky og familie</span>
+                </button>
                 <button class="nav-item" type="button" data-view="insights">
                     <span class="nav-icon" aria-hidden="true">↗</span><span>Statistik</span>
                 </button>
@@ -168,6 +171,42 @@
                 </section>
             </div>
 
+            <div id="cloudView" class="view">
+                <section class="cloud-grid">
+                    <article class="panel-card">
+                        <div class="card-header">
+                            <div><p class="eyebrow">Cloud-sync</p><h2>Forbind Lagerklar</h2></div>
+                            <span id="cloudStateBadge" class="status-pill warning">Ikke forbundet</span>
+                        </div>
+                        <div id="cloudSetupForm" class="cloud-form">
+                            <label><span>Supabase Project URL</span><input id="cloudSupabaseUrl" type="url" placeholder="https://ditprojekt.supabase.co"></label>
+                            <label><span>Supabase anon public nøgle</span><input id="cloudSupabaseKey" type="password" placeholder="Anon public nøgle"></label>
+                            <button id="saveCloudConfig" class="primary-button" type="button">Gem og forbind</button>
+                        </div>
+                        <div id="cloudLoginForm" class="cloud-form" hidden>
+                            <label><span>E-mail</span><input id="cloudEmail" type="email" placeholder="dig@eksempel.dk"></label>
+                            <button id="sendCloudLogin" class="primary-button" type="button">Send sikker loginlink</button>
+                        </div>
+                        <div id="cloudConnectedActions" class="cloud-actions" hidden>
+                            <p id="cloudUserEmail" class="row-meta"></p>
+                            <button id="cloudSyncNow" class="primary-button" type="button">Synkroniser nu</button>
+                            <button id="cloudSignOut" class="secondary-button" type="button">Log ud</button>
+                        </div>
+                    </article>
+                    <article class="panel-card">
+                        <p class="eyebrow">Husstand</p>
+                        <h2>Del lageret med familien</h2>
+                        <p class="cloud-copy">Når alle er logget ind på samme husstand, kan I dele lager, lokationer og indkøbsliste.</p>
+                        <div class="household-code"><span>Invitationkode</span><strong id="householdCode">Log ind for at se kode</strong></div>
+                        <div class="cloud-form">
+                            <label><span>Tilmeld dig en husstand</span><input id="cloudInviteCode" type="text" placeholder="Indtast invitationkode"></label>
+                            <button id="joinHousehold" class="secondary-button" type="button">Tilmeld husstand</button>
+                        </div>
+                        <a class="text-button" href="supabase/README.md">Se opsætningsguide →</a>
+                    </article>
+                </section>
+            </div>
+
             <div id="insightsView" class="view">
                 <section class="insights-grid">
                     <article class="panel-card"><p class="eyebrow">Lagerstatus</p><h2>Værdi pr. kategori</h2><div id="categoryValueChart" class="category-value-chart"></div></article>
@@ -185,6 +224,7 @@
             <button class="mobile-nav-item" type="button" data-view="expiry"><span>◷</span><small>Udløb</small></button>
             <button class="mobile-nav-item" type="button" data-view="shopping"><span>✓</span><small>Indkøb</small></button>
             <button class="mobile-nav-item" type="button" data-view="locations"><span>⌖</span><small>Steder</small></button>
+            <button class="mobile-nav-item" type="button" data-view="cloud"><span>☁</span><small>Sky</small></button>
         </nav>
     </div>
 
@@ -215,6 +255,8 @@
     <div class="app" hidden>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="cloud.js"></script>
     <script src="modern.js"></script>
 </body>
 

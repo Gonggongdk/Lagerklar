@@ -63,6 +63,11 @@ function saveAll() {
   saveJson(KEYS.inventory, inventory);
   saveJson(KEYS.locations, locations);
   saveJson(KEYS.shopping, shopping);
+
+  if (window.LagerklarCloud?.isConnected()) {
+    clearTimeout(saveAll.cloudTimer);
+    saveAll.cloudTimer = setTimeout(() => window.LagerklarCloud.syncAll(), 700);
+  }
 }
 
 function formatCurrency(value) {
@@ -96,7 +101,15 @@ function switchView(viewName) {
   const target = el(`${viewName}View`); if (target) target.classList.add("active");
   document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === viewName));
 
-  const titles = { dashboard: ["Overblik", "Goddag"], inventory: ["Lager", "Alle produkter"], expiry: ["Udløb", "Brug først"], shopping: ["Indkøbsliste", "Hvad skal købes?"], locations: ["Lokationer", "Opbevaring"], insights: ["Statistik", "Indsigt og beredskab"] };
+  const titles = {
+    dashboard: ["Overblik", "Goddag"],
+    inventory: ["Lager", "Alle produkter"],
+    expiry: ["Udløb", "Brug først"],
+    shopping: ["Indkøbsliste", "Hvad skal købes?"],
+    locations: ["Lokationer", "Opbevaring"],
+    cloud: ["Sky og familie", "Synkroniser dit hjem"],
+    insights: ["Statistik", "Indsigt og beredskab"]
+  };
   const [eyebrow, title] = titles[viewName] ?? ["Overblik", "Lagerklar"];
   el("viewEyebrow").textContent = eyebrow; el("viewTitle").textContent = title;
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -358,6 +371,79 @@ function addShoppingItem(name, quantity = 1, sourceItemId = null) {
   }
   saveAll(); renderShopping(); toast("Tilføjet til indkøbslisten");
 }
+
+function updateCloudUi() {
+  const cloud = window.LagerklarCloud;
+  if (!cloud) return;
+
+  const config = cloud.getConfig?.();
+  const user = cloud.getUser?.();
+  const setupForm = el("cloudSetupForm");
+  const loginForm = el("cloudLoginForm");
+  const connectedActions = el("cloudConnectedActions");
+
+  if (setupForm) setupForm.hidden = Boolean(config?.url && config?.anonKey);
+  if (loginForm) loginForm.hidden = !config?.url || Boolean(user);
+  if (connectedActions) connectedActions.hidden = !user;
+  if (el("cloudUserEmail")) el("cloudUserEmail").textContent = user?.email || "";
+  if (el("householdCode")) el("householdCode").textContent = cloud.getHouseholdId?.() || "Log ind for at se ID";
+}
+
+el("saveCloudConfig")?.addEventListener("click", async () => {
+  const url = el("cloudSupabaseUrl").value.trim().replace(/\/$/, "");
+  const anonKey = el("cloudSupabaseKey").value.trim();
+  if (!/^https:\/\/[^ ]+\.supabase\.co$/.test(url) || !anonKey) {
+    toast("Kontrollér Supabase URL og public nøgle");
+    return;
+  }
+  window.LagerklarCloud.saveConfig({ url, anonKey });
+  const initialized = await window.LagerklarCloud.initialize();
+  updateCloudUi();
+  if (initialized) toast("Cloud-forbindelsen er gemt");
+});
+
+el("sendCloudLogin")?.addEventListener("click", async () => {
+  const email = el("cloudEmail").value.trim();
+  if (!email) return toast("Indtast din e-mail");
+  const { error } = await window.LagerklarCloud.signIn(email);
+  if (error) toast("Login mislykkedes: " + error.message);
+  else toast("Kontrollér din e-mail for loginlinket");
+});
+
+el("cloudSignOut")?.addEventListener("click", async () => {
+  await window.LagerklarCloud.signOut();
+  updateCloudUi();
+  toast("Du er logget ud");
+});
+
+el("cloudSyncNow")?.addEventListener("click", async () => {
+  await window.LagerklarCloud.syncAll();
+  updateCloudUi();
+});
+
+el("joinHousehold")?.addEventListener("click", async () => {
+  const code = el("cloudInviteCode").value.trim();
+  if (!code) return toast("Indtast en invitationkode");
+  if (!window.LagerklarCloud.isConnected()) return toast("Log ind før du tilmelder en husstand");
+  const { error } = await window.LagerklarCloud.joinHousehold(code);
+  if (error) toast("Kunne ikke tilmelde husstand: " + error.message);
+  else {
+    el("cloudInviteCode").value = "";
+    updateCloudUi();
+    toast("Husstand tilmeldt");
+  }
+});
+
+window.addEventListener("lagerklar:cloud-status", () => updateCloudUi());
+window.addEventListener("lagerklar:data-synced", () => {
+  inventory = readJson(KEYS.inventory, inventory);
+  locations = readJson(KEYS.locations, locations);
+  shopping = readJson(KEYS.shopping, shopping);
+  populateLocationControls();
+  render();
+});
+
+setTimeout(updateCloudUi, 300);
 
 function render() {
   renderDashboard(); renderInventory(); renderExpiry(); renderLocations(); renderInsights(); renderShopping();
