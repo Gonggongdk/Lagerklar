@@ -1,7 +1,7 @@
 // Lagerklar Service Worker
 // Version 1.0
 
-const CACHE_NAME = "lagerklar-v6";
+const CACHE_NAME = "lagerklar-v7";
 
 const FILES_TO_CACHE = [
     "./",
@@ -78,59 +78,30 @@ self.addEventListener(
     "fetch",
     event => {
 
+        if (event.request.method !== "GET") return;
+
         event.respondWith(
-
-            caches.match(
-                event.request
-            )
-            .then(response => {
-
-                // Return cache first
-
-                if (response) {
-                    return response;
-                }
-
-                // Otherwise fetch
-
-                return fetch(
-                    event.request
-                )
+            fetch(event.request)
                 .then(networkResponse => {
-
-                    return caches
-                        .open(CACHE_NAME)
-                        .then(cache => {
-
-                            cache.put(
-                                event.request,
-                                networkResponse.clone()
-                            );
-
-                            return networkResponse;
-
-                        });
-
+                    if (networkResponse && networkResponse.ok) {
+                        const copy = networkResponse.clone();
+                        caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+                    }
+                    return networkResponse;
                 })
-                .catch(() => {
+                .catch(async () => {
+                    const cachedResponse = await caches.match(event.request);
+                    if (cachedResponse) return cachedResponse;
 
-                    // Offline fallback
-
-                    if (
-                        event.request.mode ===
-                        "navigate"
-                    ) {
-
-                        return caches.match(
-                            "./index.html"
-                        );
-
+                    if (event.request.mode === "navigate") {
+                        return caches.match("./index.html");
                     }
 
-                });
-
-            })
-
+                    return new Response("Offline", {
+                        status: 503,
+                        headers: { "Content-Type": "text/plain" }
+                    });
+                })
         );
 
     }
