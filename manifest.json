@@ -1,12 +1,13 @@
 {
   "name": "Lagerklar",
   "short_name": "Lagerklar",
-  "description": "Lagerstyring, madspildsreduktion og prepper-planlægning i én app.",
+  "description": "Overblik over dit hjemmelager, udløbsdatoer, lokationer og beredskab.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#111827",
-  "orientation": "portrait-primary",
+  "background_color": "#f4f6f8",
+  "theme_color": "#315efb",
+  "orientation": "any",
   "lang": "da",
   "categories": [
     "productivity",

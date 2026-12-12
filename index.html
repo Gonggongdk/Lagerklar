@@ -11,296 +11,182 @@
     <meta name="description" content="Lagerstyring, udløbsoversigt og prepper-planlægning.">
 
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="modern.css">
 </head>
 
 <body>
+    <div id="appShell" class="app-shell">
+        <aside class="sidebar">
+            <a class="brand" href="#" aria-label="Lagerklar forside">
+                <span class="brand-mark">LK</span>
+                <span>Lagerklar</span>
+            </a>
 
-    <div class="app">
+            <nav class="side-nav" aria-label="Primær navigation">
+                <button class="nav-item active" type="button" data-view="dashboard">
+                    <span class="nav-icon" aria-hidden="true">⌂</span><span>Overblik</span>
+                </button>
+                <button class="nav-item" type="button" data-view="inventory">
+                    <span class="nav-icon" aria-hidden="true">▦</span><span>Lager</span>
+                </button>
+                <button class="nav-item" type="button" data-view="expiry">
+                    <span class="nav-icon" aria-hidden="true">◷</span><span>Udløb</span>
+                </button>
+                <button class="nav-item" type="button" data-view="locations">
+                    <span class="nav-icon" aria-hidden="true">⌖</span><span>Lokationer</span>
+                </button>
+                <button class="nav-item" type="button" data-view="insights">
+                    <span class="nav-icon" aria-hidden="true">↗</span><span>Statistik</span>
+                </button>
+            </nav>
 
-        <header class="header">
-
-            <div>
-                <h1>Lagerklar</h1>
-                <p>Hold styr på dit lager, reducer madspild og vær forberedt.</p>
-            </div>
-
-            <button id="themeToggle" class="icon-btn" type="button" aria-label="Skift tema" title="Skift tema">
-                🌙
+            <button id="sidebarAdd" class="sidebar-add" type="button">
+                <span aria-hidden="true">＋</span> Tilføj vare
             </button>
 
-        </header>
+            <div class="sidebar-footer">
+                <button id="themeToggle" class="theme-button" type="button" aria-label="Skift tema">
+                    <span id="themeIcon">◐</span><span id="themeLabel">Mørkt tema</span>
+                </button>
+            </div>
+        </aside>
 
-        <nav class="tabs" aria-label="Hovedmenu">
-
-            <button data-tab="dashboard" class="tab active" type="button">Dashboard</button>
-            <button data-tab="inventory" class="tab" type="button">Produkter</button>
-            <button data-tab="locations" class="tab" type="button">Lokationer</button>
-            <button data-tab="fefo" class="tab" type="button">FEFO</button>
-            <button data-tab="prepper" class="tab" type="button">Prepper</button>
-            <button data-tab="stats" class="tab" type="button">Statistik</button>
-
-        </nav>
-
-        <main>
-
-            <!-- DASHBOARD -->
-
-            <section id="dashboard" class="tab-content active">
-
-                <div class="card-grid">
-
-                    <div class="card">
-                        <h3>Varer</h3>
-                        <span id="dashboardItems">0</span>
-                    </div>
-
-                    <div class="card">
-                        <h3>Lagerværdi</h3>
-                        <span id="dashboardValue">0 kr.</span>
-                    </div>
-
-                    <div class="card">
-                        <h3>Udløber snart</h3>
-                        <span id="dashboardExpiring">0</span>
-                    </div>
-
-                    <div class="card">
-                        <h3>Lokationer</h3>
-                        <span id="dashboardLocations">4</span>
-                    </div>
-
+        <main class="main-content">
+            <header class="topbar">
+                <div>
+                    <p id="viewEyebrow" class="eyebrow">Overblik</p>
+                    <h1 id="viewTitle">Goddag</h1>
                 </div>
-
-                <div class="panel">
-
-                    <h2>Hurtigt overblik</h2>
-
-                    <div id="quickOverview"></div>
-
+                <div class="topbar-actions">
+                    <button id="headerSearch" class="icon-button" type="button" aria-label="Søg i lager">⌕</button>
+                    <button id="headerAdd" class="primary-button" type="button"><span aria-hidden="true">＋</span><span>Tilføj vare</span></button>
                 </div>
+            </header>
 
-            </section>
+            <div id="dashboardView" class="view active">
+                <section class="metric-grid" aria-label="Nøgletal">
+                    <article class="metric-card">
+                        <div class="metric-top"><span class="metric-label">Produkter</span><span class="metric-icon blue">▦</span></div>
+                        <strong id="metricProducts">0</strong><p id="metricProductsSub">0 enheder i alt</p>
+                    </article>
+                    <article class="metric-card">
+                        <div class="metric-top"><span class="metric-label">Lagerværdi</span><span class="metric-icon green">$</span></div>
+                        <strong id="metricValue">0 kr.</strong><p>Estimeret anskaffelsesværdi</p>
+                    </article>
+                    <article class="metric-card">
+                        <div class="metric-top"><span class="metric-label">Udløber snart</span><span class="metric-icon amber">◷</span></div>
+                        <strong id="metricExpiring">0</strong><p>Inden for de næste 30 dage</p>
+                    </article>
+                    <article class="metric-card">
+                        <div class="metric-top"><span class="metric-label">Lav beholdning</span><span class="metric-icon red">!</span></div>
+                        <strong id="metricLow">0</strong><p>Varer under minimum</p>
+                    </article>
+                </section>
 
-            <!-- LAGER -->
+                <section class="dashboard-grid">
+                    <article class="panel-card expiry-card">
+                        <div class="card-header"><div><p class="eyebrow">FEFO</p><h2>Næste udløb</h2></div><button class="text-button" type="button" data-view-jump="expiry">Se alle →</button></div>
+                        <div id="dashboardExpiryList" class="list-stack"></div>
+                    </article>
+                    <article class="panel-card">
+                        <div class="card-header"><div><p class="eyebrow">Fordeling</p><h2>Top kategorier</h2></div></div>
+                        <div id="categoryChart" class="category-chart"></div>
+                    </article>
+                </section>
 
-            <section id="inventory" class="tab-content">
+                <section class="panel-card">
+                    <div class="card-header"><div><p class="eyebrow">Aktivt lager</p><h2>Senest tilføjet</h2></div><button class="text-button" type="button" data-view-jump="inventory">Vis lager →</button></div>
+                    <div id="recentList" class="table-wrap"></div>
+                </section>
+            </div>
 
-                <div class="panel">
+            <div id="inventoryView" class="view">
+                <section class="panel-card inventory-panel">
+                    <div class="inventory-toolbar">
+                        <label class="search-field"><span aria-hidden="true">⌕</span><input id="inventorySearch" type="search" placeholder="Søg efter vare, kategori eller lokation" autocomplete="off"></label>
+                        <select id="categoryFilter" aria-label="Filtrer kategori"><option value="">Alle kategorier</option></select>
+                        <select id="locationFilter" aria-label="Filtrer lokation"><option value="">Alle lokationer</option></select>
+                        <button id="exportButton" class="secondary-button" type="button">Eksportér</button>
+                    </div>
+                    <div id="inventoryList" class="inventory-list"></div>
+                </section>
+            </div>
 
-                    <h2>Tilføj vare</h2>
+            <div id="expiryView" class="view">
+                <section class="expiry-summary">
+                    <article class="summary-chip danger"><span>Udløbet</span><strong id="expiredCount">0</strong></article>
+                    <article class="summary-chip amber"><span>Næste 14 dage</span><strong id="soonCount">0</strong></article>
+                    <article class="summary-chip"><span>Næste 30 dage</span><strong id="monthCount">0</strong></article>
+                </section>
+                <section class="panel-card"><div class="card-header"><div><p class="eyebrow">Rækkefølge</p><h2>Brug først</h2></div></div><div id="expiryList" class="expiry-list"></div></section>
+            </div>
 
-                    <form id="itemForm">
-
-                        <div class="form-grid">
-
-                            <input
-                                id="itemName"
-                                placeholder="Produktnavn"
-                                required
-                            >
-
-                            <input
-                                id="itemQuantity"
-                                type="number"
-                                min="1"
-                                placeholder="Antal"
-                                required
-                            >
-
-                            <input
-                                id="itemPrice"
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                placeholder="Pris"
-                            >
-
-                            <input
-                                id="itemExpiry"
-                                type="date"
-                            >
-
-                            <select id="itemCategory">
-
-                                <option>Tørvarer</option>
-
-                                <option>Konserves</option>
-
-                                <option>Frost</option>
-
-                                <option>Køl</option>
-
-                                <option>Drikkevarer</option>
-
-                                <option>Medicinsk</option>
-
-                                <option>Andet</option>
-
-                            </select>
-
-                            <select id="storageLocation">
-    <option>Kælder</option>
-    <option>Køkken</option>
-    <option>Fryser</option>
-    <option>Køleskab</option>
-</select>
-
-<select id="rackLocation">
-    <option>Reol A</option>
-</select>
-
-<select id="shelfLocation">
-    <option>Hylde 1</option>
-</select>
-
+            <div id="locationsView" class="view">
+                <section class="location-layout">
+                    <article class="panel-card"><div class="card-header"><div><p class="eyebrow">Opbyg dit lager</p><h2>Lokationer</h2></div></div>
+                        <div class="location-form-grid">
+                            <label>Lokation<input id="newLocationName" type="text" placeholder="Eksempel: Garage"></label>
+                            <button id="addLocation" class="primary-button" type="button">Tilføj lokation</button>
+                            <label>Under lokation<select id="rackLocationSelect"></select></label>
+                            <label>Reol eller skab<input id="newRackName" type="text" placeholder="Eksempel: Reol B"></label>
+                            <button id="addRack" class="secondary-button" type="button">Tilføj reol</button>
+                            <label>Lokation<select id="shelfLocationSelect"></select></label>
+                            <label>Reol<select id="shelfRackSelect"></select></label>
+                            <label>Hylde eller plads<input id="newShelfName" type="text" placeholder="Eksempel: Hylde 3"></label>
+                            <button id="addShelf" class="secondary-button" type="button">Tilføj hylde</button>
                         </div>
+                    </article>
+                    <article class="panel-card"><div id="locationOverview" class="location-overview"></div></article>
+                </section>
+            </div>
 
-                        <button type="submit" class="primary-btn">
-                            Gem vare
-                        </button>
-
-                    </form>
-
-                </div>
-
-                <div class="panel">
-
-                    <div class="section-header">
-
-                        <h2>Lager</h2>
-
-                        <input
-                            id="searchInput"
-                            placeholder="Søg..."
-                        >
-
-                    </div>
-
-                    <div id="inventoryList"></div>
-
-                </div>
-
-            </section>
-
-            <!-- LOKATIONER -->
-
-            <section id="locations" class="tab-content">
-
-                <div class="panel">
-
-                    <h2>Administrér lokationer</h2>
-
-                    <p class="location-description">
-                        Opret lagersteder, reoler/skabe og hylder/pladser for dine produkter.
-                    </p>
-
-                    <div class="form-grid">
-                        <input id="newStorageLocation" placeholder="Ny lokation, fx Garage">
-                        <button id="addStorageLocation" type="button" class="primary-btn">Tilføj lokation</button>
-
-                        <select id="rackStorageLocation"></select>
-                        <input id="newRackLocation" placeholder="Ny reol/skab, fx Reol B">
-                        <button id="addRackLocation" type="button" class="primary-btn">Tilføj reol/skab</button>
-
-                        <select id="shelfStorageLocation"></select>
-                        <select id="shelfRackLocation"></select>
-                        <input id="newShelfLocation" placeholder="Ny hylde/plads, fx Hylde 3">
-                        <button id="addShelfLocation" type="button" class="primary-btn">Tilføj hylde/plads</button>
-                    </div>
-
-                    <div id="locationList" class="location-list"></div>
-
-                </div>
-
-            </section>
-
-            <!-- FEFO -->
-
-            <section id="fefo" class="tab-content">
-
-                <div class="panel">
-
-                    <h2>Brug først</h2>
-
-                    <p>
-                        Produkter sorteret efter
-                        First Expired First Out.
-                    </p>
-
-                    <div id="fefoList"></div>
-
-                </div>
-
-            </section>
-
-            <!-- PREPPER -->
-
-            <section id="prepper" class="tab-content">
-
-                <div class="panel">
-
-                    <h2>Prepper-beregner</h2>
-
-                    <div class="form-grid">
-
-                        <input
-                            id="prepperPeople"
-                            type="number"
-                            value="4"
-                            min="1"
-                            placeholder="Personer"
-                        >
-
-                        <input
-                            id="prepperDays"
-                            type="number"
-                            value="30"
-                            min="1"
-                            placeholder="Dage"
-                        >
-
-                    </div>
-
-                    <button
-                        id="calculatePrepper"
-                        class="primary-btn"
-                    >
-                        Beregn
-                    </button>
-
-                </div>
-
-                <div class="panel">
-
-                    <div id="prepperResults">
-
-                    </div>
-
-                </div>
-
-            </section>
-
-            <!-- STATISTIK -->
-
-            <section id="stats" class="tab-content">
-
-                <div class="panel">
-
-                    <h2>Lagerstatistik</h2>
-
-                    <div id="statsContent"></div>
-
-                </div>
-
-            </section>
-
+            <div id="insightsView" class="view">
+                <section class="insights-grid">
+                    <article class="panel-card"><p class="eyebrow">Lagerstatus</p><h2>Værdi pr. kategori</h2><div id="categoryValueChart" class="category-value-chart"></div></article>
+                    <article class="panel-card"><p class="eyebrow">Beredskab</p><h2>Beregn forsyning</h2>
+                        <div class="prep-form"><label>Personer<input id="prepPeople" type="number" min="1" value="4"></label><label>Ønskede dage<input id="prepDays" type="number" min="1" value="30"></label><label>Udgange pr. person pr. dag<input id="prepUnits" type="number" min="1" value="3"></label><button id="calculatePrep" class="primary-button" type="button">Beregn beredskab</button></div>
+                        <div id="prepResult" class="prep-result"></div>
+                    </article>
+                </section>
+            </div>
         </main>
 
+        <nav class="mobile-nav" aria-label="Mobil navigation">
+            <button class="mobile-nav-item active" type="button" data-view="dashboard"><span>⌂</span><small>Overblik</small></button>
+            <button class="mobile-nav-item" type="button" data-view="inventory"><span>▦</span><small>Lager</small></button>
+            <button class="mobile-nav-item" type="button" data-view="expiry"><span>◷</span><small>Udløb</small></button>
+            <button class="mobile-nav-item" type="button" data-view="locations"><span>⌖</span><small>Steder</small></button>
+        </nav>
     </div>
 
-    <script src="app.js"></script>
+    <div id="itemModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle" hidden>
+        <div class="modal-backdrop" data-close-modal></div>
+        <div class="modal-card">
+            <div class="modal-header"><div><p class="eyebrow">Lagerkort</p><h2 id="itemModalTitle">Tilføj vare</h2></div><button class="icon-button" type="button" data-close-modal aria-label="Luk">×</button></div>
+            <form id="itemForm" class="item-form">
+                <input id="editItemId" type="hidden">
+                <label class="full">Produktnavn<input id="itemName" type="text" required placeholder="Eksempel: Tomatkonserves"></label>
+                <label>Antal<input id="itemQuantity" type="number" min="1" value="1" required></label>
+                <label>Pris pr. stk.<input id="itemPrice" type="number" min="0" step="0.01" value="0"></label>
+                <label>Kategori<select id="itemCategory"><option>Tørvarer</option><option>Konserves</option><option>Frost</option><option>Køl</option><option>Drikkevarer</option><option>Medicinsk</option><option>Personlig pleje</option><option>Andet</option></select></label>
+                <label>Minimumsbeholdning<input id="itemMinimum" type="number" min="0" value="0"></label>
+                <label>Udløbsdato<input id="itemExpiry" type="date"></label>
+                <label>Lokation<select id="storageLocation"></select></label>
+                <label>Reol eller skab<select id="rackLocation"></select></label>
+                <label>Hylde eller plads<select id="shelfLocation"></select></label>
+                <label class="full">Noter<textarea id="itemNotes" rows="3" placeholder="Eksempel: Åbnes for køkkenbrug"></textarea></label>
+                <div class="modal-actions full"><button class="secondary-button" type="button" data-close-modal>Annullér</button><button class="primary-button" type="submit">Gem vare</button></div>
+            </form>
+        </div>
+    </div>
 
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- Den gamle app forbliver skjult for kompatibilitet under opdateringen. -->
+    <div class="app" hidden>
+    </div>
+
+    <script src="modern.js"></script>
 </body>
 
 </html>

@@ -1,13 +1,13 @@
 // Lagerklar Service Worker
 // Version 1.0
 
-const CACHE_NAME = "lagerklar-v2";
+const CACHE_NAME = "lagerklar-v3";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
-    "./styles.css",
-    "./app.js",
+    "./modern.css",
+    "./modern.js",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png"

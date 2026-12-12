@@ -1,0 +1,382 @@
+const KEYS = {
+  inventory: "lagerklar_inventory",
+  locations: "lagerklar_locations",
+  theme: "lagerklar_theme"
+};
+
+const defaults = {
+  "Kælder": { racks: { "Reol A": ["Hylde 1", "Hylde 2"] } },
+  "Køkken": { racks: { "Skab 1": ["Hylde 1"] } },
+  "Fryser": { racks: { "Fryser": ["Øverste", "Nederste"] } },
+  "Køleskab": { racks: { "Køleskab": ["Hylde 1"] } }
+};
+
+function readJson(key, fallback) {
+  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
+  catch (_) { return fallback; }
+}
+
+function saveJson(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+function escapeHtml(value) { return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;"); }
+function makeId() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
+
+let locations = readJson(KEYS.locations, null);
+if (Array.isArray(locations)) {
+  const converted = {};
+  locations.forEach(name => converted[name] = { racks: { Standard: ["Plads 1"] } });
+  locations = converted;
+}
+if (!locations || typeof locations !== "object") locations = JSON.parse(JSON.stringify(defaults));
+Object.keys(locations).forEach(name => {
+  if (!locations[name]?.racks || typeof locations[name].racks !== "object") locations[name] = { racks: { Standard: ["Plads 1"] } };
+});
+
+let inventory = readJson(KEYS.inventory, []);
+if (!Array.isArray(inventory)) inventory = [];
+inventory = inventory.filter(item => item && typeof item === "object").map(item => ({
+  id: item.id ?? makeId(),
+  name: String(item.name ?? "Unavngivet vare"),
+  quantity: Math.max(0, Number(item.quantity) || 0),
+  price: Math.max(0, Number(item.price) || 0),
+  expiry: item.expiry ?? "",
+  category: item.category ?? "Andet",
+  location: item.location ?? "",
+  minimum: Math.max(0, Number(item.minimum) || 0),
+  notes: item.notes ?? "",
+  createdAt: item.createdAt ?? Date.now()
+}));
+
+const el = id => document.getElementById(id);
+
+function saveAll() {
+  saveJson(KEYS.inventory, inventory);
+  saveJson(KEYS.locations, locations);
+}
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(value);
+}
+
+function daysToExpiry(date) {
+  if (!date) return 9999;
+  const [year, month, day] = date.split("-").map(Number);
+  const expiry = new Date(year, month - 1, day);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Math.round((expiry - today) / 86400000);
+}
+
+function expiryStatus(item) {
+  if (!item.expiry) return { label: "Ingen dato", className: "" };
+  const days = daysToExpiry(item.expiry);
+  if (days < 0) return { label: "Udløbet", className: "danger" };
+  if (days <= 14) return { label: `${days} dage`, className: "danger" };
+  if (days <= 30) return { label: `${days} dage`, className: "warning" };
+  return { label: `${days} dage`, className: "" };
+}
+
+function toast(message) {
+  const node = el("toast"); node.textContent = message; node.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => node.classList.remove("show"), 2600);
+}
+
+function switchView(viewName) {
+  document.querySelectorAll(".view").forEach(view => view.classList.remove("active"));
+  const target = el(`${viewName}View`); if (target) target.classList.add("active");
+  document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === viewName));
+
+  const titles = { dashboard: ["Overblik", "Goddag"], inventory: ["Lager", "Alle produkter"], expiry: ["Udløb", "Brug først"], locations: ["Lokationer", "Opbevaring"], insights: ["Statistik", "Indsigt og beredskab"] };
+  const [eyebrow, title] = titles[viewName] ?? ["Overblik", "Lagerklar"];
+  el("viewEyebrow").textContent = eyebrow; el("viewTitle").textContent = title;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  render();
+}
+
+function populateSelect(select, values, selectedValue) {
+  if (!select) return;
+  select.innerHTML = values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
+  if (selectedValue && values.includes(selectedValue)) select.value = selectedValue;
+}
+
+function populateLocationControls() {
+  const names = Object.keys(locations);
+  populateSelect(el("storageLocation"), names, el("storageLocation")?.value);
+  const storage = el("storageLocation")?.value || names[0];
+  const racks = storage ? Object.keys(locations[storage]?.racks ?? {}) : [];
+  populateSelect(el("rackLocation"), racks, el("rackLocation")?.value);
+  const rack = el("rackLocation")?.value || racks[0];
+  populateSelect(el("shelfLocation"), locations[storage]?.racks?.[rack] ?? [], el("shelfLocation")?.value);
+
+  populateSelect(el("rackLocationSelect"), names, el("rackLocationSelect")?.value);
+  populateSelect(el("shelfLocationSelect"), names, el("shelfLocationSelect")?.value);
+  updateShelfRackSelect();
+}
+
+function updateRackSelect() {
+  const storage = el("storageLocation")?.value;
+  const racks = storage ? Object.keys(locations[storage]?.racks ?? {}) : [];
+  populateSelect(el("rackLocation"), racks, racks[0]);
+  updateShelfSelect();
+}
+
+function updateShelfSelect() {
+  const storage = el("storageLocation")?.value;
+  const rack = el("rackLocation")?.value;
+  populateSelect(el("shelfLocation"), locations[storage]?.racks?.[rack] ?? [], null);
+}
+
+function updateShelfRackSelect() {
+  const storage = el("shelfLocationSelect")?.value;
+  const racks = storage ? Object.keys(locations[storage]?.racks ?? {}) : [];
+  populateSelect(el("shelfRackSelect"), racks, el("shelfRackSelect")?.value);
+}
+
+function openItemModal(item = null) {
+  el("itemModal").hidden = false;
+  el("itemModalTitle").textContent = item ? "Rediger vare" : "Tilføj vare";
+  el("editItemId").value = item?.id ?? "";
+  el("itemName").value = item?.name ?? "";
+  el("itemQuantity").value = item?.quantity ?? 1;
+  el("itemPrice").value = item?.price ?? 0;
+  el("itemCategory").value = item?.category ?? "Tørvarer";
+  el("itemMinimum").value = item?.minimum ?? 0;
+  el("itemExpiry").value = item?.expiry ?? "";
+  el("itemNotes").value = item?.notes ?? "";
+
+  populateLocationControls();
+  if (item?.location) {
+    const parts = item.location.split(" > ");
+    if (parts[0]) { el("storageLocation").value = parts[0]; updateRackSelect(); }
+    if (parts[1]) el("rackLocation").value = parts[1];
+    updateShelfSelect();
+    if (parts[2]) el("shelfLocation").value = parts[2];
+  }
+  setTimeout(() => el("itemName").focus(), 50);
+}
+
+function closeItemModal() { el("itemModal").hidden = true; }
+
+el("itemForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const id = el("editItemId").value;
+  const name = el("itemName").value.trim();
+  const quantity = Number(el("itemQuantity").value);
+  if (!name || !Number.isFinite(quantity) || quantity < 0) { toast("Kontrollér vareoplysningerne"); return; }
+
+  const location = [el("storageLocation")?.value, el("rackLocation")?.value, el("shelfLocation")?.value].filter(Boolean).join(" > ");
+  const item = {
+    id: id || makeId(), name, quantity,
+    price: Math.max(0, Number(el("itemPrice").value) || 0),
+    category: el("itemCategory").value,
+    minimum: Math.max(0, Number(el("itemMinimum").value) || 0),
+    expiry: el("itemExpiry").value,
+    location,
+    notes: el("itemNotes").value.trim(),
+    createdAt: id ? (inventory.find(entry => entry.id === id)?.createdAt ?? Date.now()) : Date.now()
+  };
+
+  if (id) inventory = inventory.map(entry => entry.id === id ? item : entry);
+  else inventory.unshift(item);
+  saveAll(); closeItemModal(); render(); toast(id ? "Varen blev opdateret" : "Varen blev tilføjet");
+});
+
+function changeQuantity(id, amount) {
+  const item = inventory.find(entry => entry.id === id);
+  if (!item) return;
+  item.quantity = Math.max(0, item.quantity + amount);
+  if (item.quantity === 0) {
+    if (!confirm(`Fjern "${item.name}" fra lageret?`)) return;
+    inventory = inventory.filter(entry => entry.id !== id);
+  }
+  saveAll(); render(); toast(amount > 0 ? "Beholdningen er øget" : "Beholdningen er reduceret");
+}
+
+function deleteItem(id) {
+  const item = inventory.find(entry => entry.id === id);
+  if (!item || !confirm(`Slet "${item.name}" permanent?`)) return;
+  inventory = inventory.filter(entry => entry.id !== id); saveAll(); render(); toast("Varen blev slettet");
+}
+
+function renderDashboard() {
+  const totalUnits = inventory.reduce((sum, item) => sum + item.quantity, 0);
+  const totalValue = inventory.reduce((sum, item) => sum + item.quantity * item.price, 0);
+  const expiring = inventory.filter(item => item.expiry && daysToExpiry(item.expiry) >= 0 && daysToExpiry(item.expiry) <= 30);
+  const low = inventory.filter(item => item.quantity <= item.minimum);
+
+  el("metricProducts").textContent = inventory.length;
+  el("metricProductsSub").textContent = `${totalUnits} enheder i alt`;
+  el("metricValue").textContent = formatCurrency(totalValue);
+  el("metricExpiring").textContent = expiring.length;
+  el("metricLow").textContent = low.length;
+
+  const next = [...inventory].filter(item => item.expiry).sort((a,b) => a.expiry.localeCompare(b.expiry)).slice(0,5);
+  el("dashboardExpiryList").innerHTML = next.length ? next.map(item => {
+    const status = expiryStatus(item); const initial = escapeHtml(item.name.slice(0,1).toUpperCase());
+    return `<div class="expiry-row"><div class="item-avatar">${initial}</div><div><p class="row-title">${escapeHtml(item.name)}</p><p class="row-meta">${escapeHtml(item.location || "Ingen lokation")}</p></div><span class="status-pill ${status.className}">${status.label}</span></div>`;
+  }).join("") : `<div class="empty-state">Ingen varer har en udløbsdato.</div>`;
+
+  renderCategoryChart();
+
+  const recent = [...inventory].sort((a,b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0,6);
+  el("recentList").innerHTML = recent.length ? `<table class="product-table"><thead><tr><th>Produkt</th><th>Antal</th><th>Kategori</th><th>Lokation</th></tr></thead><tbody>${recent.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong></td><td>${item.quantity}</td><td>${escapeHtml(item.category)}</td><td>${escapeHtml(item.location || "—")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty-state">Lageret er tomt.</div>`;
+}
+
+function categoryTotals() {
+  const totals = {};
+  inventory.forEach(item => totals[item.category] = (totals[item.category] || 0) + item.quantity);
+  return Object.entries(totals).sort((a,b) => b[1] - a[1]);
+}
+
+function renderCategoryChart() {
+  const totals = categoryTotals();
+  if (!totals.length) { el("categoryChart").innerHTML = `<div class="empty-state">Ingen data endnu.</div>`; return; }
+  const max = Math.max(...totals.map(([,count]) => count));
+  el("categoryChart").innerHTML = totals.slice(0,6).map(([name,count]) => `<div class="category-bar-row"><span class="category-name">${escapeHtml(name)}</span><div class="category-track"><div class="category-fill" style="width:${Math.max(4, count/max*100)}%"></div></div><span class="category-count">${count}</span></div>`).join("");
+}
+
+function renderInventory() {
+  const query = el("inventorySearch")?.value.trim().toLowerCase() ?? "";
+  const category = el("categoryFilter")?.value ?? "";
+  const location = el("locationFilter")?.value ?? "";
+  let items = inventory.filter(item => {
+    const text = `${item.name} ${item.category} ${item.location}`.toLowerCase();
+    return (!query || text.includes(query)) && (!category || item.category === category) && (!location || item.location.startsWith(location));
+  });
+
+  const categories = [...new Set(inventory.map(item => item.category).filter(Boolean))].sort();
+  populateSelect(el("categoryFilter"), categories, category);
+  el("categoryFilter").insertAdjacentHTML("afterbegin", `<option value="">Alle kategorier</option>`);
+  if (category) el("categoryFilter").value = category;
+
+  const locationNames = Object.keys(locations);
+  populateSelect(el("locationFilter"), locationNames, location);
+  el("locationFilter").insertAdjacentHTML("afterbegin", `<option value="">Alle lokationer</option>`);
+  if (location) el("locationFilter").value = location;
+
+  if (!items.length) { el("inventoryList").innerHTML = `<div class="empty-state">${inventory.length ? "Ingen varer matcher dine filtre." : "Dit lager er tomt. Tilføj din første vare."}</div>`; return; }
+
+  el("inventoryList").innerHTML = items.map(item => {
+    const status = expiryStatus(item); const low = item.quantity <= item.minimum;
+    return `<article class="inventory-row"><div class="item-avatar">${escapeHtml(item.name.slice(0,1).toUpperCase())}</div><div class="inventory-name"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.category)}${item.notes ? ` · ${escapeHtml(item.notes)}` : ""}</span></div><div class="inventory-cell quantity-cell"><strong>${item.quantity} stk.</strong><span>${low ? "Lav beholdning" : "På lager"}</span></div><div class="inventory-cell"><strong>${formatCurrency(item.price * item.quantity)}</strong><span>${formatCurrency(item.price)} stk.</span></div><div class="inventory-cell"><strong>${escapeHtml(item.location || "Ingen lokation")}</strong><span>Placering</span></div><div class="inventory-cell"><strong>${item.expiry ? escapeHtml(item.expiry) : "—"}</strong><span class="status-pill ${status.className}">${status.label}</span></div><div class="row-actions"><button class="quantity-button" type="button" data-action="minus" data-id="${escapeHtml(item.id)}" aria-label="Reducer">−</button><button class="quantity-button" type="button" data-action="plus" data-id="${escapeHtml(item.id)}" aria-label="Øg">＋</button><button class="row-menu" type="button" data-action="edit" data-id="${escapeHtml(item.id)}" aria-label="Rediger">•••</button></div></article>`;
+  }).join("");
+}
+
+function renderExpiry() {
+  const dated = inventory.filter(item => item.expiry);
+  const expired = dated.filter(item => daysToExpiry(item.expiry) < 0);
+  const soon = dated.filter(item => { const d = daysToExpiry(item.expiry); return d >= 0 && d <= 14; });
+  const month = dated.filter(item => { const d = daysToExpiry(item.expiry); return d >= 0 && d <= 30; });
+  el("expiredCount").textContent = expired.length; el("soonCount").textContent = soon.length; el("monthCount").textContent = month.length;
+
+  const sorted = [...dated].sort((a,b) => a.expiry.localeCompare(b.expiry));
+  el("expiryList").innerHTML = sorted.length ? sorted.map(item => {
+    const status = expiryStatus(item);
+    return `<div class="expiry-row"><div class="item-avatar">${escapeHtml(item.name.slice(0,1).toUpperCase())}</div><div><p class="row-title">${escapeHtml(item.name)}</p><p class="row-meta">${item.quantity} stk.</p></div><div class="expiry-location"><p class="row-meta">${escapeHtml(item.location || "Ingen lokation")}</p></div><div class="expiry-category"><span class="status-pill ${status.className}">${status.label}</span></div><button class="secondary-button" type="button" data-action="edit" data-id="${escapeHtml(item.id)}">Rediger</button></div>`;
+  }).join("") : `<div class="empty-state">Tilføj udløbsdatoer for at bruge FEFO.</div>`;
+}
+
+function renderLocations() {
+  el("locationOverview").innerHTML = Object.keys(locations).length ? Object.entries(locations).map(([name, storage]) => {
+    const racks = Object.entries(storage.racks).map(([rack, shelves]) => `<div class="location-rack"><strong>${escapeHtml(rack)}</strong><span>${shelves.map(escapeHtml).join(" · ")}</span></div>`).join("");
+    return `<article class="location-card"><div class="location-card-header"><strong>${escapeHtml(name)}</strong><button type="button" data-location-delete="${escapeHtml(name)}">Slet</button></div><div class="location-racks">${racks}</div></article>`;
+  }).join("") : `<div class="empty-state">Ingen lokationer registreret.</div>`;
+}
+
+function renderInsights() {
+  const values = {};
+  inventory.forEach(item => values[item.category] = (values[item.category] || 0) + item.quantity * item.price);
+  const entries = Object.entries(values).sort((a,b) => b[1]-a[1]);
+  const max = Math.max(1, ...entries.map(([,value]) => value));
+  el("categoryValueChart").innerHTML = entries.length ? entries.map(([name,value]) => `<div class="value-row"><span>${escapeHtml(name)}</span><div class="value-track"><div class="value-fill" style="width:${value/max*100}%"></div></div><strong>${formatCurrency(value)}</strong></div>`).join("") : `<div class="empty-state">Ingen lagerværdier endnu.</div>`;
+}
+
+function calculatePrep() {
+  const people = Math.max(1, Number(el("prepPeople").value) || 1);
+  const days = Math.max(1, Number(el("prepDays").value) || 1);
+  const unitsPerDay = Math.max(1, Number(el("prepUnits").value) || 1);
+  const available = inventory.reduce((sum,item) => sum + item.quantity, 0);
+  const estimated = Math.floor(available / (people * unitsPerDay));
+  const coverage = Math.min(100, Math.round(estimated/days*100));
+  const water = people * days * 3;
+  el("prepResult").innerHTML = `<div class="prep-result-card"><article class="prep-stat"><span>Estimeret dækning</span><strong>${estimated} dage</strong></article><article class="prep-stat"><span>Vandbehov</span><strong>${water} liter</strong></article><article class="prep-stat"><span>Målopfyldelse</span><strong>${coverage}%</strong></article></div>`;
+}
+
+function renderLocationsFilters() {
+  populateLocationControls();
+  const categories = [...new Set(inventory.map(item => item.category).filter(Boolean))].sort();
+  const oldCategory = el("categoryFilter")?.value ?? "";
+  populateSelect(el("categoryFilter"), categories, oldCategory);
+  el("categoryFilter").insertAdjacentHTML("afterbegin", `<option value="">Alle kategorier</option>`);
+  if (oldCategory) el("categoryFilter").value = oldCategory;
+}
+
+function render() {
+  renderDashboard(); renderInventory(); renderExpiry(); renderLocations(); renderInsights();
+}
+
+document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
+document.querySelectorAll("[data-view-jump]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.viewJump)));
+[el("headerAdd"), el("sidebarAdd")].forEach(button => button?.addEventListener("click", () => openItemModal()));
+document.querySelectorAll("[data-close-modal]").forEach(button => button.addEventListener("click", closeItemModal));
+el("headerSearch").addEventListener("click", () => { switchView("inventory"); setTimeout(() => el("inventorySearch").focus(), 100); });
+el("inventorySearch").addEventListener("input", renderInventory);
+el("categoryFilter").addEventListener("change", renderInventory);
+el("locationFilter").addEventListener("change", renderInventory);
+el("storageLocation").addEventListener("change", updateRackSelect);
+el("rackLocation").addEventListener("change", updateShelfSelect);
+el("shelfLocationSelect").addEventListener("change", updateShelfRackSelect);
+
+el("inventoryList").addEventListener("click", event => {
+  const button = event.target.closest("[data-action]"); if (!button) return;
+  const id = button.dataset.id;
+  if (button.dataset.action === "plus") changeQuantity(id, 1);
+  if (button.dataset.action === "minus") changeQuantity(id, -1);
+  if (button.dataset.action === "edit") openItemModal(inventory.find(item => item.id === id));
+});
+
+el("addLocation").addEventListener("click", () => {
+  const name = el("newLocationName").value.trim(); if (!name) return;
+  if (locations[name]) return toast("Lokationen findes allerede");
+  locations[name] = { racks: { Standard: ["Plads 1"] } }; el("newLocationName").value = ""; saveAll(); renderLocations(); populateLocationControls(); render(); toast("Lokation tilføjet");
+});
+el("addRack").addEventListener("click", () => {
+  const storage = el("rackLocationSelect").value; const name = el("newRackName").value.trim(); if (!storage || !name) return;
+  if (locations[storage].racks[name]) return toast("Reolen findes allerede");
+  locations[storage].racks[name] = ["Plads 1"]; el("newRackName").value = ""; saveAll(); renderLocations(); populateLocationControls(); toast("Reol tilføjet");
+});
+el("addShelf").addEventListener("click", () => {
+  const storage = el("shelfLocationSelect").value; const rack = el("shelfRackSelect").value; const name = el("newShelfName").value.trim(); if (!storage || !rack || !name) return;
+  if (locations[storage].racks[rack].includes(name)) return toast("Hylden findes allerede");
+  locations[storage].racks[rack].push(name); el("newShelfName").value = ""; saveAll(); renderLocations(); populateLocationControls(); toast("Hylde tilføjet");
+});
+el("locationOverview").addEventListener("click", event => {
+  const button = event.target.closest("[data-location-delete]"); if (!button) return;
+  const name = button.dataset.locationDelete; if (!confirm(`Slet lokationen "${name}"?`)) return;
+  delete locations[name]; inventory.forEach(item => { if (item.location?.startsWith(`${name} > `)) item.location = ""; }); saveAll(); render(); toast("Lokation slettet");
+});
+
+el("calculatePrep").addEventListener("click", calculatePrep);
+
+el("exportButton").addEventListener("click", () => {
+  const header = ["Navn","Antal","Pris","Kategori","Udløbsdato","Lokation","Minimum","Noter"];
+  const rows = inventory.map(item => [item.name,item.quantity,item.price,item.category,item.expiry,item.location,item.minimum,item.notes]);
+  const csv = [header, ...rows].map(row => row.map(value => `"${String(value ?? "").replaceAll('"','""')}"`).join(";")).join("\n");
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "lagerklar-export.csv"; link.click(); URL.revokeObjectURL(url); toast("CSV-fil eksporteret");
+});
+
+const savedTheme = readJson(KEYS.theme, null);
+if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) document.body.classList.add("dark");
+function updateThemeButton() {
+  const dark = document.body.classList.contains("dark");
+  el("themeLabel").textContent = dark ? "Lyst tema" : "Mørkt tema";
+  el("themeIcon").textContent = dark ? "☀" : "◐";
+}
+el("themeToggle").addEventListener("click", () => { document.body.classList.toggle("dark"); saveJson(KEYS.theme, document.body.classList.contains("dark") ? "dark" : "light"); updateThemeButton(); });
+updateThemeButton();
+
+populateLocationControls();
+renderLocationsFilters();
+calculatePrep();
+render();
+
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(console.error));
