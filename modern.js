@@ -402,11 +402,41 @@ function updateCloudUi() {
 }
 
 el("sendCloudLogin")?.addEventListener("click", async () => {
-  const email = el("cloudEmail").value.trim();
-  if (!email) return toast("Indtast din e-mail");
+  const emailInput = el("cloudEmail");
+  const email = emailInput.value.trim();
+  const status = el("cloudLoginStatus");
+  const button = el("sendCloudLogin");
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (status) {
+      status.textContent = "Indtast en gyldig e-mailadresse.";
+      status.className = "cloud-login-status danger";
+    }
+    emailInput.focus();
+    return;
+  }
+
+  button.disabled = true;
+  button.querySelector("span").textContent = "Sender…";
+  if (status) {
+    status.textContent = "Sender loginlink…";
+    status.className = "cloud-login-status";
+  }
+
   const { error } = await window.LagerklarCloud.signIn(email);
-  if (error) toast("Login mislykkedes: " + error.message);
-  else toast("Kontrollér din e-mail for loginlinket");
+
+  button.disabled = false;
+  button.querySelector("span").textContent = "Send loginlink igen";
+
+  if (error) {
+    if (status) {
+      status.textContent = "Kunne ikke sende: " + error.message;
+      status.className = "cloud-login-status danger";
+    }
+  } else if (status) {
+    status.textContent = "Loginlink er sendt. Tjek indbakke og spamfolder — det kan tage op til nogle minutter.";
+    status.className = "cloud-login-status success";
+  }
 });
 
 el("cloudSignOut")?.addEventListener("click", async () => {

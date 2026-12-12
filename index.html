@@ -11,7 +11,7 @@
     <meta name="description" content="Lagerstyring, udløbsoversigt og prepper-planlægning.">
 
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="modern.css?v=9">
+    <link rel="stylesheet" href="modern.css?v=10">
 </head>
 
 <body>
@@ -183,7 +183,8 @@
                         </div>
                         <div id="cloudLoginForm" class="cloud-form">
                             <label><span>E-mail</span><input id="cloudEmail" type="email" placeholder="din@email.dk"></label>
-                            <button id="sendCloudLogin" class="primary-button" type="button">Send loginlink</button>
+                            <button id="sendCloudLogin" class="primary-button" type="button"><span>Send loginlink</span></button>
+                            <p id="cloudLoginStatus" class="cloud-login-status" role="status" aria-live="polite"></p>
                         </div>
                         <div id="cloudConnectedActions" class="cloud-actions" hidden>
                             <p id="cloudUserEmail" class="row-meta"></p>
@@ -302,8 +303,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="cloud.js?v=9"></script>
-    <script src="modern.js?v=9"></script>
+    <script src="cloud.js?v=10"></script>
+    <script src="modern.js?v=10"></script>
 </body>
 
 </html>

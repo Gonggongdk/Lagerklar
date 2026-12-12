@@ -148,9 +148,13 @@
 
   async function signIn(email) {
     if (!state.client) return { error: new Error("Supabase er ikke konfigureret") };
+
     return state.client.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.href }
+      email: String(email).trim().toLowerCase(),
+      options: {
+        emailRedirectTo: "https://gonggongdk.github.io/Lagerklar/",
+        shouldCreateUser: true
+      }
     });
   }
 
