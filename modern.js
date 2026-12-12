@@ -381,10 +381,12 @@ function updateCloudUi() {
   const setupForm = el("cloudSetupForm");
   const loginForm = el("cloudLoginForm");
   const connectedActions = el("cloudConnectedActions");
+  const inviteForm = el("householdInviteForm");
 
-  if (setupForm) setupForm.hidden = Boolean(config?.url && config?.anonKey);
+  if (setupForm) setupForm.hidden = true;
   if (loginForm) loginForm.hidden = !config?.url || Boolean(user);
   if (connectedActions) connectedActions.hidden = !user;
+  if (inviteForm) inviteForm.hidden = !user;
   if (el("cloudUserEmail")) el("cloudUserEmail").textContent = user?.email || "";
   if (el("householdCode")) el("householdCode").textContent = cloud.getHouseholdId?.() || "Log ind for at se ID";
 }

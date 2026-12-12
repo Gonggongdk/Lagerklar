@@ -178,7 +178,7 @@
                             <div><p class="eyebrow">Cloud-sync</p><h2>Forbind Lagerklar</h2></div>
                             <span id="cloudStateBadge" class="status-pill warning">Ikke forbundet</span>
                         </div>
-                        <div id="cloudSetupForm" class="cloud-form">
+                        <div id="cloudSetupForm" class="cloud-form" hidden>
                             <label><span>Supabase Project URL</span><input id="cloudSupabaseUrl" type="url" placeholder="https://ditprojekt.supabase.co"></label>
                             <label><span>Supabase anon public nøgle</span><input id="cloudSupabaseKey" type="password" placeholder="Anon public nøgle"></label>
                             <button id="saveCloudConfig" class="primary-button" type="button">Gem og forbind</button>
@@ -198,11 +198,10 @@
                         <h2>Del lageret med familien</h2>
                         <p class="cloud-copy">Når alle er logget ind på samme husstand, kan I dele lager, lokationer og indkøbsliste.</p>
                         <div class="household-code"><span>Invitationkode</span><strong id="householdCode">Log ind for at se kode</strong></div>
-                        <div class="cloud-form">
+                        <div id="householdInviteForm" class="cloud-form" hidden>
                             <label><span>Tilmeld dig en husstand</span><input id="cloudInviteCode" type="text" placeholder="Indtast invitationkode"></label>
                             <button id="joinHousehold" class="secondary-button" type="button">Tilmeld husstand</button>
                         </div>
-                        <a class="text-button" href="supabase/README.md">Se opsætningsguide →</a>
                     </article>
                 </section>
             </div>
