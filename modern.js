@@ -378,32 +378,16 @@ function updateCloudUi() {
 
   const config = cloud.getConfig?.();
   const user = cloud.getUser?.();
-  const setupForm = el("cloudSetupForm");
   const loginForm = el("cloudLoginForm");
   const connectedActions = el("cloudConnectedActions");
   const inviteForm = el("householdInviteForm");
 
-  if (setupForm) setupForm.hidden = true;
   if (loginForm) loginForm.hidden = !config?.url || Boolean(user);
   if (connectedActions) connectedActions.hidden = !user;
   if (inviteForm) inviteForm.hidden = !user;
   if (el("cloudUserEmail")) el("cloudUserEmail").textContent = user?.email || "";
-  if (el("householdCode")) el("householdCode").textContent = cloud.getHouseholdId?.() || "Log ind for at se ID";
+  if (el("householdCode")) el("householdCode").textContent = cloud.getHouseholdId?.() || "Log ind for at se kode";
 }
-
-el("saveCloudConfig")?.addEventListener("click", async () => {
-  const rawUrl = el("cloudSupabaseUrl").value.trim().replace(/\/$/, "");
-  const anonKey = el("cloudSupabaseKey").value.trim();
-  const url = rawUrl.replace(/\/rest\/v1.*$/i, "");
-  if (!/^https:\/\/[^ ]+\.supabase\.co$/.test(url) || !anonKey) {
-    toast("Kontrollér Supabase URL og public nøgle");
-    return;
-  }
-  window.LagerklarCloud.saveConfig({ url, anonKey });
-  const initialized = await window.LagerklarCloud.initialize();
-  updateCloudUi();
-  if (initialized) toast("Cloud-forbindelsen er gemt");
-});
 
 el("sendCloudLogin")?.addEventListener("click", async () => {
   const email = el("cloudEmail").value.trim();

@@ -11,7 +11,7 @@
     <meta name="description" content="Lagerstyring, udløbsoversigt og prepper-planlægning.">
 
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="modern.css">
+    <link rel="stylesheet" href="modern.css?v=8">
 </head>
 
 <body>
@@ -178,14 +178,9 @@
                             <div><p class="eyebrow">Cloud-sync</p><h2>Forbind Lagerklar</h2></div>
                             <span id="cloudStateBadge" class="status-pill warning">Ikke forbundet</span>
                         </div>
-                        <div id="cloudSetupForm" class="cloud-form" hidden>
-                            <label><span>Supabase Project URL</span><input id="cloudSupabaseUrl" type="url" placeholder="https://ditprojekt.supabase.co"></label>
-                            <label><span>Supabase anon public nøgle</span><input id="cloudSupabaseKey" type="password" placeholder="Anon public nøgle"></label>
-                            <button id="saveCloudConfig" class="primary-button" type="button">Gem og forbind</button>
-                        </div>
-                        <div id="cloudLoginForm" class="cloud-form" hidden>
-                            <label><span>E-mail</span><input id="cloudEmail" type="email" placeholder="dig@eksempel.dk"></label>
-                            <button id="sendCloudLogin" class="primary-button" type="button">Send sikker loginlink</button>
+                        <div id="cloudLoginForm" class="cloud-form">
+                            <label><span>E-mail</span><input id="cloudEmail" type="email" placeholder="din@email.dk"></label>
+                            <button id="sendCloudLogin" class="primary-button" type="button">Send loginlink</button>
                         </div>
                         <div id="cloudConnectedActions" class="cloud-actions" hidden>
                             <p id="cloudUserEmail" class="row-meta"></p>
@@ -255,8 +250,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="cloud.js?v=7"></script>
-    <script src="modern.js?v=7"></script>
+    <script src="cloud.js?v=8"></script>
+    <script src="modern.js?v=8"></script>
 </body>
 
 </html>
