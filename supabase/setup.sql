@@ -117,6 +117,10 @@ create policy "Members can delete shopping"
 ON public.shopping_items for delete
 using (public.is_household_member(household_id));
 
+create policy "Authenticated users can view households"
+on public.households for select
+using (auth.uid() is not null);
+
 create or replace function public.join_household_by_invite(p_invite_code text)
 returns uuid
 language plpgsql

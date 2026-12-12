@@ -2,6 +2,24 @@
   const CONFIG_KEY = "lagerklar_supabase_config";
   const HOUSEHOLD_KEY = "lagerklar_household_id";
 
+  const DEFAULT_CONFIG = {
+    url: "https://jwqtljsbobvuvwusjxtb.supabase.co",
+    anonKey: "sb_publishable_k4lj7CaQ10LwFro9WuTGnw_csOroX9-"
+  };
+
+  function normalizeSupabaseUrl(value) {
+    const trimmed = String(value || "").trim().replace(/\/$/, "");
+    try {
+      const parsed = new URL(trimmed);
+      const restIndex = parsed.pathname.indexOf("/rest/v1");
+      if (restIndex >= 0) parsed.pathname = parsed.pathname.slice(0, restIndex);
+      parsed.pathname = parsed.pathname.replace(/\/$/, "");
+      return parsed.origin;
+    } catch (_) {
+      return trimmed.replace(/\/rest\/v1.*$/i, "").replace(/\/$/, "");
+    }
+  }
+
   const state = {
     client: null,
     user: null,
@@ -11,12 +29,20 @@
   };
 
   function readConfig() {
-    try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || "null"); }
-    catch (_) { return null; }
+    try {
+      const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) || "null");
+      if (stored?.url && stored?.anonKey) {
+        return { ...stored, url: normalizeSupabaseUrl(stored.url) };
+      }
+    } catch (_) {}
+    return DEFAULT_CONFIG;
   }
 
   function saveConfig(config) {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+    localStorage.setItem(CONFIG_KEY, JSON.stringify({
+      url: normalizeSupabaseUrl(config.url),
+      anonKey: String(config.anonKey).trim()
+    }));
   }
 
   function notify(message, type = "info") {
@@ -140,6 +166,7 @@
     notify("Synkroniserer…", "info");
 
     try {
+      await pullAll();
       await pushInventory();
       await pushLocations();
       await pushShopping();
@@ -226,13 +253,13 @@
       state.client.from("shopping_items").select("id,data").eq("household_id", state.householdId)
     ]);
 
-    if (inventoryResult.data) {
+    if (inventoryResult.data?.length) {
       localStorage.setItem("lagerklar_inventory", JSON.stringify(inventoryResult.data.map(row => row.data)));
     }
     if (locationsResult.data?.data) {
       localStorage.setItem("lagerklar_locations", JSON.stringify(locationsResult.data.data));
     }
-    if (shoppingResult.data) {
+    if (shoppingResult.data?.length) {
       localStorage.setItem("lagerklar_shopping", JSON.stringify(shoppingResult.data.map(row => row.data)));
     }
     window.dispatchEvent(new Event("lagerklar:data-synced"));
@@ -257,41 +284,27 @@
     const { data, error } = await state.client.rpc("join_household_by_invite", {
       p_invite_code: String(inviteCode).trim()
     });
-    if (error) return { error };
-    state.householdId = data;
-    localStorage.setItem(HOUSEHOLD_KEY, data);
-    await loadInviteCode();
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+    state.householdId = data.household_id;
+    localStorage.setItem(HOUSEHOLD_KEY, state.householdId);
+    notify("Du er blevet medlem af husstanden", "success");
     await syncAll();
-    return { data };
+    return { householdId: state.householdId };
   }
 
-  function subscribeToChanges() {
-    if (!state.client || !state.householdId) return;
-
-    state.client
-      .channel(`lagerklar-${state.householdId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "inventory_items", filter: `household_id=eq.${state.householdId}` }, () => pullAll())
-      .on("postgres_changes", { event: "*", schema: "public", table: "shopping_items", filter: `household_id=eq.${state.householdId}` }, () => pullAll())
-      .on("postgres_changes", { event: "*", schema: "public", table: "location_sets", filter: `household_id=eq.${state.householdId}` }, () => pullAll())
-      .subscribe();
-  }
-
-  window.LagerklarCloud = {
+  window.lagerklarSync = {
     initialize,
     signIn,
     signOut,
     syncAll,
+    loadInviteCode,
     joinHousehold,
-    isConfigured: () => Boolean(readConfig()?.url && readConfig()?.anonKey),
-    isConnected: () => Boolean(state.user),
-    saveConfig,
-    getConfig: readConfig,
-    getUser: () => state.user,
-    getHouseholdId: () => state.householdId
+    get isConnected() {
+      return Boolean(state.user && state.householdId);
+    }
   };
 
-  window.addEventListener("load", () => {
-    initialize();
-    subscribeToChanges();
-  });
+  initialize();
 })();

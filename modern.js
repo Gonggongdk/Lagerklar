@@ -390,8 +390,9 @@ function updateCloudUi() {
 }
 
 el("saveCloudConfig")?.addEventListener("click", async () => {
-  const url = el("cloudSupabaseUrl").value.trim().replace(/\/$/, "");
+  const rawUrl = el("cloudSupabaseUrl").value.trim().replace(/\/$/, "");
   const anonKey = el("cloudSupabaseKey").value.trim();
+  const url = rawUrl.replace(/\/rest\/v1.*$/i, "");
   if (!/^https:\/\/[^ ]+\.supabase\.co$/.test(url) || !anonKey) {
     toast("Kontrollér Supabase URL og public nøgle");
     return;
