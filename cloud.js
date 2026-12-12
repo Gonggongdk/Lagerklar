@@ -351,6 +351,21 @@
     return { householdId: state.householdId };
   }
 
+  // modern.js bruger LagerklarCloud; den tidligere udgave eksponerede kun lagerklarSync.
+  // Eksponér derfor det aktuelle API-navn og behold det gamle alias for kompatibilitet.
+  window.LagerklarCloud = {
+    initialize,
+    signIn,
+    signOut,
+    syncAll,
+    loadInviteCode,
+    joinHousehold,
+    getConfig: readConfig,
+    getUser: () => state.user,
+    getHouseholdId: () => state.householdId,
+    isConnected: () => Boolean(state.user && state.householdId)
+  };
+
   window.lagerklarSync = {
     initialize,
     signIn,
