@@ -3,7 +3,8 @@ const KEYS = {
   locations: "lagerklar_locations",
   shopping: "lagerklar_shopping",
   prepper: "lagerklar_prepper",
-  theme: "lagerklar_theme"
+  theme: "lagerklar_theme",
+  onboarding: "lagerklar_onboarding_dismissed"
 };
 
 const defaults = {
@@ -95,12 +96,22 @@ function saveAll() {
   saveAll.initialized = true;
 
   if (window.LagerklarCloud?.isConnected()) {
+    window.dispatchEvent(new CustomEvent("lagerklar:sync-status", {
+      detail: { status: "pending", message: "Ændringer afventer synkronisering." }
+    }));
     clearTimeout(saveAll.cloudTimer);
     saveAll.cloudTimer = setTimeout(() => window.LagerklarCloud.syncAll(), 700);
   }
 }
 
 saveAll();
+
+function updateOnboarding() {
+  const card = el("onboardingCard");
+  if (!card) return;
+  const dismissed = localStorage.getItem(KEYS.onboarding) === "true";
+  card.hidden = dismissed || inventory.length > 0 || shopping.length > 0;
+}
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(value);
@@ -207,6 +218,7 @@ function updateShelfRackSelect() {
 
 function openItemModal(item = null) {
   el("itemModal").hidden = false;
+  document.body.classList.add("modal-open");
   el("itemModalTitle").textContent = item ? "Rediger vare" : "Tilføj vare";
   el("editItemId").value = item?.id ?? "";
   el("itemName").value = item?.name ?? "";
@@ -225,10 +237,15 @@ function openItemModal(item = null) {
     updateShelfSelect();
     if (parts[2]) el("shelfLocation").value = parts[2];
   }
-  setTimeout(() => el("itemName").focus(), 50);
+  if (window.matchMedia("(min-width: 561px)").matches) {
+    setTimeout(() => el("itemName").focus(), 50);
+  }
 }
 
-function closeItemModal() { el("itemModal").hidden = true; }
+function closeItemModal() {
+  el("itemModal").hidden = true;
+  document.body.classList.remove("modal-open");
+}
 
 el("itemForm").addEventListener("submit", event => {
   event.preventDefault();
@@ -431,37 +448,148 @@ function updateCloudUi() {
   const loginForm = el("cloudLoginForm");
   const connectedActions = el("cloudConnectedActions");
   const inviteForm = el("householdInviteForm");
+  const passwordResetForm = el("cloudPasswordResetForm");
+  const passwordRecovery = cloud.isPasswordRecovery?.() ?? false;
 
   if (loginForm) loginForm.hidden = !config?.url || Boolean(user);
-  if (connectedActions) connectedActions.hidden = !user;
-  if (inviteForm) inviteForm.hidden = !user;
+  if (connectedActions) connectedActions.hidden = !user || passwordRecovery;
+  if (inviteForm) inviteForm.hidden = !user || passwordRecovery;
+  if (passwordResetForm) passwordResetForm.hidden = !passwordRecovery;
   if (el("cloudUserEmail")) el("cloudUserEmail").textContent = user?.email || "";
   if (el("householdCode")) {
     el("householdCode").textContent = cloud.getInviteCode?.() || (user ? "Henter kode…" : "Log ind for at se kode");
   }
+  const deleteDataButton = el("deleteDataButton");
+  if (deleteDataButton) deleteDataButton.textContent = user ? "Slet konto og data" : "Slet lokale data";
+  updateSyncStatus();
 }
+
+let latestSyncStatus = null;
+
+function updateSyncStatus(detail = null) {
+  const status = el("cloudSyncStatus");
+  const cloud = window.LagerklarCloud;
+  if (!status || !cloud) return;
+  if (detail) latestSyncStatus = detail;
+
+  const user = cloud.getUser?.();
+  if (!navigator.onLine) {
+    status.dataset.state = "offline";
+    status.textContent = "Offline — ændringer gemmes lokalt og synkroniseres, når forbindelsen er tilbage.";
+  } else if (!user) {
+    latestSyncStatus = null;
+    status.dataset.state = "local";
+    status.textContent = "Data gemmes lokalt på denne enhed. Log ind for at synkronisere på tværs af enheder.";
+  } else if (!cloud.isConnected?.()) {
+    status.dataset.state = "syncing";
+    status.textContent = "Forbinder til din husstand og henter lageret…";
+  } else if (latestSyncStatus?.status === "syncing") {
+    status.dataset.state = "syncing";
+    status.textContent = latestSyncStatus.message || "Synkroniserer…";
+  } else if (latestSyncStatus?.status === "pending") {
+    status.dataset.state = "syncing";
+    status.textContent = latestSyncStatus.message || "Ændringer afventer synkronisering.";
+  } else if (latestSyncStatus?.status === "failed") {
+    status.dataset.state = "failed";
+    status.textContent = latestSyncStatus.message || "Synkronisering fejlede. Dine lokale data er bevaret.";
+  } else {
+    const lastSyncedAt = cloud.getLastSyncedAt?.();
+    status.dataset.state = "synced";
+    status.textContent = lastSyncedAt
+      ? `Synkroniseret ${new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" }).format(new Date(lastSyncedAt))}.`
+      : "Konto forbundet. Afventer første bekræftede synkronisering.";
+  }
+}
+
+function setCloudLoginStatus(message, type = "") {
+  const status = el("cloudLoginStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.className = `cloud-login-status${type ? ` ${type}` : ""}`;
+}
+
+function isValidCloudEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim());
+}
+
+el("cloudLoginForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const email = el("cloudEmail").value.trim();
+  const password = el("cloudPassword").value;
+  const button = el("cloudPasswordLogin");
+  el("cloudPassword").autocomplete = "current-password";
+  if (!isValidCloudEmail(email)) {
+    setCloudLoginStatus("Indtast en gyldig e-mailadresse.", "danger");
+    el("cloudEmail").focus();
+    return;
+  }
+  if (!password) {
+    setCloudLoginStatus("Indtast din adgangskode.", "danger");
+    el("cloudPassword").focus();
+    return;
+  }
+
+  button.disabled = true;
+  setCloudLoginStatus("Logger ind…");
+  const result = await window.LagerklarCloud.signInWithPassword(email, password);
+  button.disabled = false;
+  if (result.error) {
+    setCloudLoginStatus("Kunne ikke logge ind: " + result.error.message, "danger");
+    return;
+  }
+  el("cloudPassword").value = "";
+  setCloudLoginStatus("Logget ind. Dit lager synkroniseres…", "success");
+  updateCloudUi();
+});
+
+el("cloudCreateAccount")?.addEventListener("click", async () => {
+  const email = el("cloudEmail").value.trim();
+  const password = el("cloudPassword").value;
+  const button = el("cloudCreateAccount");
+  el("cloudPassword").autocomplete = "new-password";
+  if (!isValidCloudEmail(email)) {
+    setCloudLoginStatus("Indtast en gyldig e-mailadresse.", "danger");
+    el("cloudEmail").focus();
+    return;
+  }
+  if (password.length < 8) {
+    setCloudLoginStatus("Adgangskoden skal være mindst 8 tegn.", "danger");
+    el("cloudPassword").focus();
+    return;
+  }
+
+  button.disabled = true;
+  setCloudLoginStatus("Opretter konto…");
+  const result = await window.LagerklarCloud.signUp(email, password);
+  button.disabled = false;
+  if (result.error) {
+    setCloudLoginStatus("Kunne ikke oprette konto: " + result.error.message, "danger");
+    return;
+  }
+
+  el("cloudPassword").value = "";
+  if (result.data?.session) {
+    setCloudLoginStatus("Konto oprettet. Dit lager synkroniseres…", "success");
+    updateCloudUi();
+  } else {
+    setCloudLoginStatus("Hvis e-mailbekræftelse er slået til, skal du bekræfte din adresse via linket i din indbakke.", "success");
+  }
+});
 
 el("sendCloudLogin")?.addEventListener("click", async () => {
   const emailInput = el("cloudEmail");
   const email = emailInput.value.trim();
-  const status = el("cloudLoginStatus");
   const button = el("sendCloudLogin");
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    if (status) {
-      status.textContent = "Indtast en gyldig e-mailadresse.";
-      status.className = "cloud-login-status danger";
-    }
+  if (!isValidCloudEmail(email)) {
+    setCloudLoginStatus("Indtast en gyldig e-mailadresse.", "danger");
     emailInput.focus();
     return;
   }
 
   button.disabled = true;
-  button.querySelector("span").textContent = "Sender…";
-  if (status) {
-    status.textContent = "Sender loginlink…";
-    status.className = "cloud-login-status";
-  }
+  button.textContent = "Sender loginlink…";
+  setCloudLoginStatus("Sender loginlink…");
 
   let result;
   try {
@@ -471,18 +599,374 @@ el("sendCloudLogin")?.addEventListener("click", async () => {
   }
 
   button.disabled = false;
-  button.querySelector("span").textContent = "Send loginlink igen";
+  button.textContent = "Send loginlink i stedet";
 
   const { error } = result;
   if (error) {
-    if (status) {
-      status.textContent = "Kunne ikke sende: " + error.message;
-      status.className = "cloud-login-status danger";
-    }
-  } else if (status) {
-    status.textContent = "Loginlink er sendt. Tjek indbakke og spamfolder — det kan tage op til nogle minutter.";
-    status.className = "cloud-login-status success";
+    setCloudLoginStatus("Kunne ikke sende: " + error.message, "danger");
+  } else {
+    setCloudLoginStatus("Loginlink er sendt. Tjek indbakke og spamfolder — det kan tage op til nogle minutter.", "success");
   }
+});
+
+el("sendCloudPasswordReset")?.addEventListener("click", async () => {
+  const email = el("cloudEmail").value.trim();
+  const button = el("sendCloudPasswordReset");
+  if (!isValidCloudEmail(email)) {
+    setCloudLoginStatus("Indtast din e-mailadresse først.", "danger");
+    el("cloudEmail").focus();
+    return;
+  }
+
+  button.disabled = true;
+  setCloudLoginStatus("Sender nulstillingslink…");
+  const result = await window.LagerklarCloud.sendPasswordReset(email);
+  button.disabled = false;
+  if (result.error) {
+    setCloudLoginStatus("Kunne ikke sende nulstillingslink: " + result.error.message, "danger");
+    return;
+  }
+  setCloudLoginStatus("Hvis kontoen findes, er der sendt et link til nulstilling af adgangskoden.", "success");
+});
+
+el("saveCloudPassword")?.addEventListener("click", async () => {
+  const password = el("cloudNewPassword").value;
+  const confirmation = el("cloudNewPasswordConfirm").value;
+  const status = el("cloudPasswordResetStatus");
+  const button = el("saveCloudPassword");
+  const showStatus = (message, type = "") => {
+    status.textContent = message;
+    status.className = `cloud-login-status${type ? ` ${type}` : ""}`;
+  };
+
+  if (password.length < 8) {
+    showStatus("Adgangskoden skal være mindst 8 tegn.", "danger");
+    el("cloudNewPassword").focus();
+    return;
+  }
+  if (password !== confirmation) {
+    showStatus("Adgangskoderne er ikke ens.", "danger");
+    el("cloudNewPasswordConfirm").focus();
+    return;
+  }
+
+  button.disabled = true;
+  showStatus("Gemmer adgangskode…");
+  const result = await window.LagerklarCloud.updatePassword(password);
+  button.disabled = false;
+  if (result.error) {
+    showStatus("Kunne ikke ændre adgangskoden: " + result.error.message, "danger");
+    return;
+  }
+  el("cloudNewPassword").value = "";
+  el("cloudNewPasswordConfirm").value = "";
+  toast("Adgangskoden er opdateret");
+  updateCloudUi();
+});
+
+function setDataToolsStatus(message, type = "") {
+  const status = el("dataToolsStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.className = `cloud-login-status${type ? ` ${type}` : ""}`;
+}
+
+let pendingBackup = null;
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseBackup(raw) {
+  let backup;
+  try {
+    backup = JSON.parse(raw);
+  } catch {
+    throw new Error("Filen indeholder ikke gyldig JSON.");
+  }
+  if (!isRecord(backup) || backup.app !== "lagerklar" || backup.formatVersion !== 1 || !isRecord(backup.data)) {
+    throw new Error("Filen er ikke en understøttet Forrådskammer-backup.");
+  }
+
+  const data = backup.data;
+  if (!Array.isArray(data.inventory) || !Array.isArray(data.shopping) || !isRecord(data.locations) || !isRecord(data.prepper)) {
+    throw new Error("Backupfilen mangler lager-, lokations-, indkøbs- eller beredskabsdata.");
+  }
+  if (!Number.isFinite(Date.parse(backup.exportedAt))) {
+    throw new Error("Backupfilens eksportdato er ugyldig.");
+  }
+
+  const inventoryIds = new Set();
+  const restoredInventory = data.inventory.map(item => {
+    if (!isRecord(item) || typeof item.id !== "string" || !item.id || inventoryIds.has(item.id) ||
+        typeof item.name !== "string" || !item.name.trim()) {
+      throw new Error("Backupfilen indeholder en ugyldig eller gentaget vare.");
+    }
+    inventoryIds.add(item.id);
+    const quantity = Number(item.quantity);
+    const price = Number(item.price);
+    const minimum = Number(item.minimum);
+    const createdAt = Number(item.createdAt);
+    if (![quantity, price, minimum, createdAt].every(Number.isFinite) || quantity < 0 || price < 0 || minimum < 0) {
+      throw new Error(`Backupfilen indeholder ugyldige tal for "${item.name}".`);
+    }
+    if (["expiry", "category", "location", "notes"].some(key => item[key] !== undefined && typeof item[key] !== "string")) {
+      throw new Error(`Backupfilen indeholder ugyldige oplysninger for "${item.name}".`);
+    }
+    return {
+      id: item.id,
+      name: item.name.trim(),
+      quantity,
+      price,
+      expiry: item.expiry ?? "",
+      category: item.category ?? "Andet",
+      location: item.location ?? "",
+      minimum,
+      notes: item.notes ?? "",
+      createdAt
+    };
+  });
+
+  const shoppingIds = new Set();
+  const restoredShopping = data.shopping.map(item => {
+    if (!isRecord(item) || typeof item.id !== "string" || !item.id || shoppingIds.has(item.id) ||
+        typeof item.name !== "string" || !item.name.trim() || typeof item.checked !== "boolean") {
+      throw new Error("Backupfilen indeholder et ugyldigt eller gentaget indkøbspunkt.");
+    }
+    shoppingIds.add(item.id);
+    const quantity = Number(item.quantity);
+    if (!Number.isFinite(quantity) || quantity < 1 ||
+        (item.sourceItemId != null && typeof item.sourceItemId !== "string")) {
+      throw new Error(`Backupfilen indeholder ugyldigt antal for "${item.name}".`);
+    }
+    return {
+      id: item.id,
+      name: item.name.trim(),
+      quantity,
+      checked: item.checked,
+      sourceItemId: item.sourceItemId ?? null
+    };
+  });
+
+  const restoredLocations = {};
+  for (const [locationName, location] of Object.entries(data.locations)) {
+    if (!locationName.trim() || ["__proto__", "constructor", "prototype"].includes(locationName) ||
+        !isRecord(location) || !isRecord(location.racks)) {
+      throw new Error("Backupfilen indeholder en ugyldig lokation.");
+    }
+    restoredLocations[locationName] = { racks: {} };
+    for (const [rackName, shelves] of Object.entries(location.racks)) {
+      if (!rackName.trim() || ["__proto__", "constructor", "prototype"].includes(rackName) ||
+          !Array.isArray(shelves) || shelves.some(shelf => typeof shelf !== "string")) {
+        throw new Error(`Backupfilen indeholder en ugyldig reol under "${locationName}".`);
+      }
+      restoredLocations[locationName].racks[rackName] = [...shelves];
+    }
+  }
+
+  const prepper = data.prepper;
+  if (!Number.isFinite(Number(prepper.adults)) || Number(prepper.adults) < 1 ||
+      !Number.isFinite(Number(prepper.children)) || Number(prepper.children) < 0 ||
+      !Number.isFinite(Number(prepper.days)) || Number(prepper.days) < 1 || Number(prepper.days) > 14 ||
+      !isRecord(prepper.checked) || Object.values(prepper.checked).some(value => typeof value !== "boolean")) {
+    throw new Error("Backupfilen indeholder ugyldige beredskabsindstillinger.");
+  }
+  if (data.theme !== "light" && data.theme !== "dark") {
+    throw new Error("Backupfilen indeholder et ugyldigt temavalg.");
+  }
+
+  return {
+    exportedAt: new Date(backup.exportedAt),
+    data: {
+      inventory: restoredInventory,
+      locations: restoredLocations,
+      shopping: restoredShopping,
+      prepper: {
+        adults: Number(prepper.adults),
+        children: Number(prepper.children),
+        days: Number(prepper.days),
+        checked: { ...prepper.checked }
+      },
+      theme: data.theme
+    }
+  };
+}
+
+el("exportBackup")?.addEventListener("click", () => {
+  const backup = {
+    app: "lagerklar",
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      inventory,
+      locations,
+      shopping,
+      prepper: prepperState,
+      theme: document.body.classList.contains("dark") ? "dark" : "light"
+    }
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `forraadskammer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setDataToolsStatus("Fuld backup downloadet. Opbevar filen sikkert.", "success");
+});
+
+el("selectBackupFile")?.addEventListener("click", () => el("backupFileInput").click());
+el("backupFileInput")?.addEventListener("change", async event => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  pendingBackup = null;
+  el("backupRestorePreview").hidden = true;
+  if (file.size > 10 * 1024 * 1024) {
+    setDataToolsStatus("Backupfilen er større end grænsen på 10 MB.", "danger");
+    return;
+  }
+
+  try {
+    pendingBackup = parseBackup(await file.text());
+    const date = new Intl.DateTimeFormat("da-DK", { dateStyle: "long", timeStyle: "short" }).format(pendingBackup.exportedAt);
+    const householdWarning = window.LagerklarCloud?.getUser?.()
+      ? " Gendannelsen erstatter de fælles data for alle medlemmer af husstanden."
+      : " Gendannelsen erstatter alle Forrådskammer-data på denne enhed.";
+    const countLabel = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
+    el("backupPreviewText").textContent =
+      `Backup fra ${date}: ${countLabel(pendingBackup.data.inventory.length, "vare", "varer")}, ` +
+      `${countLabel(Object.keys(pendingBackup.data.locations).length, "lokation", "lokationer")} og ` +
+      `${countLabel(pendingBackup.data.shopping.length, "indkøbspunkt", "indkøbspunkter")}.${householdWarning}`;
+    el("backupRestorePreview").hidden = false;
+    setDataToolsStatus("Backupfilen er kontrolleret. Gennemgå indholdet før gendannelse.");
+  } catch (error) {
+    setDataToolsStatus("Kunne ikke læse backupfilen: " + error.message, "danger");
+  }
+});
+
+el("cancelBackupRestore")?.addEventListener("click", () => {
+  pendingBackup = null;
+  el("backupRestorePreview").hidden = true;
+  setDataToolsStatus("Gendannelse annulleret.");
+});
+
+el("confirmBackupRestore")?.addEventListener("click", async () => {
+  if (!pendingBackup) return;
+  const cloud = window.LagerklarCloud;
+  const shared = Boolean(cloud?.getUser?.());
+  if (shared && (!cloud.isConnected?.() || !cloud.getLastSyncedAt?.() || cloud.isSyncing?.())) {
+    setDataToolsStatus("Vent, til husstandens data er synkroniseret, før du gendanner en backup.", "danger");
+    return;
+  }
+  const confirmation = shared
+    ? "Erstat hele husstandens lager med backupfilen? Det påvirker også de andre medlemmer og kan ikke fortrydes."
+    : "Erstat alle lokale Forrådskammer-data med backupfilen? Dette kan ikke fortrydes.";
+  if (!window.confirm(confirmation)) return;
+
+  const button = el("confirmBackupRestore");
+  const previousState = { inventory, locations, shopping, prepperState };
+  const previousTheme = document.body.classList.contains("dark") ? "dark" : "light";
+  const storageSnapshot = new Map();
+  const storageKeys = [KEYS.inventory, KEYS.locations, KEYS.shopping, KEYS.prepper, KEYS.theme];
+  if (shared) storageKeys.push(`lagerklar_sync_snapshot_${cloud.getHouseholdId()}`);
+  storageKeys.forEach(key => storageSnapshot.set(key, localStorage.getItem(key)));
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith("lagerklar_sync_deletions_")) storageSnapshot.set(key, localStorage.getItem(key));
+  }
+  const previousDeletionKeys = new Set([...storageSnapshot.keys()].filter(key => key.startsWith("lagerklar_sync_deletions_")));
+  button.disabled = true;
+
+  try {
+    if (shared) await cloud.prepareHouseholdReplacement();
+    const restoredInventoryIds = new Map(
+      pendingBackup.data.inventory.map(item => [String(item.id), makeId()])
+    );
+    inventory = pendingBackup.data.inventory.map(item => ({
+      ...item,
+      id: restoredInventoryIds.get(String(item.id))
+    }));
+    locations = pendingBackup.data.locations;
+    shopping = pendingBackup.data.shopping.map(item => ({
+      ...item,
+      id: makeId(),
+      sourceItemId: item.sourceItemId == null
+        ? null
+        : restoredInventoryIds.get(String(item.sourceItemId)) ?? item.sourceItemId
+    }));
+    prepperState = pendingBackup.data.prepper;
+    saveAll();
+    saveJson(KEYS.theme, pendingBackup.data.theme);
+    document.body.classList.toggle("dark", pendingBackup.data.theme === "dark");
+    updateThemeButton();
+  } catch (error) {
+    clearTimeout(saveAll.cloudTimer);
+    inventory = previousState.inventory;
+    locations = previousState.locations;
+    shopping = previousState.shopping;
+    prepperState = previousState.prepperState;
+    document.body.classList.toggle("dark", previousTheme === "dark");
+    updateThemeButton();
+    let rollbackError = null;
+    try {
+      for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+        const key = localStorage.key(index);
+        if (key?.startsWith("lagerklar_sync_deletions_") && !previousDeletionKeys.has(key)) {
+          localStorage.removeItem(key);
+        }
+      }
+      for (const [key, value] of storageSnapshot) {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      }
+    } catch (restoreError) {
+      rollbackError = restoreError;
+    }
+    button.disabled = false;
+    const message = rollbackError
+      ? `Gendannelsen og tilbagerulningen mislykkedes: ${error.message}; ${rollbackError.message}`
+      : `Gendannelsen mislykkedes; dine tidligere data er bevaret. ${error.message}`;
+    setDataToolsStatus(message, "danger");
+    return;
+  }
+
+  pendingBackup = null;
+  el("backupRestorePreview").hidden = true;
+  button.disabled = false;
+  render();
+  setDataToolsStatus("Backup gendannet. Data synkroniseres automatisk, når du er online.", "success");
+  toast("Backup gendannet");
+});
+
+el("deleteDataButton")?.addEventListener("click", async () => {
+  const cloud = window.LagerklarCloud;
+  const user = cloud?.getUser?.();
+  const button = el("deleteDataButton");
+  const confirmation = user
+    ? "Slet din konto og lokale data? Fælles data bevares for andre medlemmer og slettes kun, hvis du er sidste medlem. Dette kan ikke fortrydes."
+    : "Slet alle Forrådskammer-data på denne enhed? Din konto og data i skyen påvirkes ikke.";
+  if (!window.confirm(confirmation)) return;
+
+  button.disabled = true;
+  if (!user) {
+    cloud?.clearLocalData?.();
+    button.disabled = false;
+    setDataToolsStatus("Lokale Forrådskammer-data er slettet.", "success");
+    toast("Lokale data slettet");
+    return;
+  }
+
+  setDataToolsStatus("Sletter konto og lokale data…");
+  const result = await cloud.deleteAccount();
+  button.disabled = false;
+  if (result.error) {
+    setDataToolsStatus("Kontoen kunne ikke slettes: " + result.error.message, "danger");
+    return;
+  }
+  const warning = result.warning ? ` Bemærk: ${result.warning}` : "";
+  setDataToolsStatus("Konto og lokale data er slettet." + warning, result.warning ? "danger" : "success");
+  toast("Konto slettet");
 });
 
 el("cloudSignOut")?.addEventListener("click", async () => {
@@ -516,6 +1000,10 @@ el("joinHousehold")?.addEventListener("click", async () => {
 });
 
 window.addEventListener("lagerklar:cloud-status", () => updateCloudUi());
+window.addEventListener("lagerklar:password-recovery", updateCloudUi);
+window.addEventListener("lagerklar:sync-status", event => updateSyncStatus(event.detail));
+window.addEventListener("online", () => updateSyncStatus());
+window.addEventListener("offline", () => updateSyncStatus());
 window.addEventListener("lagerklar:sync-state", event => {
   const overlay = el("syncLoadingOverlay");
   if (!overlay) return;
@@ -540,10 +1028,23 @@ window.addEventListener("lagerklar:data-synced", () => {
   render();
 });
 
+window.addEventListener("lagerklar:data-cleared", () => {
+  inventory = [];
+  locations = JSON.parse(JSON.stringify(defaults));
+  shopping = [];
+  prepperState = { adults: 2, children: 0, days: 3, checked: {} };
+  document.body.classList.toggle("dark", window.matchMedia("(prefers-color-scheme: dark)").matches);
+  updateThemeButton();
+  populateLocationControls();
+  render();
+  updateCloudUi();
+});
+
 setTimeout(updateCloudUi, 300);
 
 function render() {
   renderDashboard(); renderInventory(); renderExpiry(); renderLocations(); renderInsights(); renderShopping(); renderPrepper();
+  updateOnboarding();
 }
 
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
@@ -558,6 +1059,12 @@ document.addEventListener("keydown", event => {
 });
 document.querySelectorAll("[data-view-jump]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.viewJump)));
 [el("headerAdd"), el("sidebarAdd")].forEach(button => button?.addEventListener("click", () => openItemModal()));
+el("onboardingAddItem")?.addEventListener("click", () => openItemModal());
+el("onboardingCloud")?.addEventListener("click", () => switchView("cloud"));
+el("dismissOnboarding")?.addEventListener("click", () => {
+  localStorage.setItem(KEYS.onboarding, "true");
+  updateOnboarding();
+});
 document.querySelectorAll("[data-close-modal]").forEach(button => button.addEventListener("click", closeItemModal));
 el("headerSearch").addEventListener("click", () => { switchView("inventory"); setTimeout(() => el("inventorySearch").focus(), 100); });
 el("inventorySearch").addEventListener("input", renderInventory);

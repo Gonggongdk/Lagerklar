@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="icons/forraadskammer.svg">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="modern.css?v=16">
+    <link rel="stylesheet" href="modern.css?v=19">
 </head>
 
 <body>
@@ -81,6 +81,23 @@
             </header>
 
             <div id="dashboardView" class="view active">
+                <section id="onboardingCard" class="panel-card onboarding-card" hidden aria-labelledby="onboardingTitle">
+                    <div class="onboarding-copy">
+                        <p class="eyebrow">Kom godt i gang</p>
+                        <h2 id="onboardingTitle">Dit lager starter her</h2>
+                        <p>Tilføj dine første varer, og log ind med en konto for at holde lageret synkroniseret på dine enheder.</p>
+                        <ol>
+                            <li>Tilføj varer med antal, udløbsdato og placering.</li>
+                            <li>Brug indkøbslisten og få overblik over varer, der snart udløber.</li>
+                            <li>Opret en konto for at hente lageret på din mobil eller dele det med familien.</li>
+                        </ol>
+                    </div>
+                    <div class="onboarding-actions">
+                        <button id="onboardingAddItem" class="primary-button" type="button">Tilføj første vare</button>
+                        <button id="onboardingCloud" class="secondary-button" type="button">Konto og synkronisering</button>
+                        <button id="dismissOnboarding" class="text-button" type="button">Skjul vejledningen</button>
+                    </div>
+                </section>
                 <section class="metric-grid" aria-label="Nøgletal">
                     <article class="metric-card">
                         <div class="metric-top"><span class="metric-label">Produkter</span><span class="metric-icon blue"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span></div>
@@ -186,18 +203,33 @@
                 <section class="cloud-grid">
                     <article class="panel-card">
                         <div class="card-header">
-                            <div><p class="eyebrow">Cloud-sync</p><h2>Forbind Forrådskammer</h2></div>
+                            <div><p class="eyebrow">Cloud-sync</p><h2>Log ind eller opret konto</h2></div>
                             <span id="cloudStateBadge" class="status-pill warning">Ikke forbundet</span>
                         </div>
-                        <div id="cloudLoginForm" class="cloud-form">
-                            <label><span>E-mail</span><input id="cloudEmail" type="email" placeholder="din@email.dk"></label>
-                            <button id="sendCloudLogin" class="primary-button" type="button"><span>Send loginlink</span></button>
+                        <p class="cloud-copy">Brug samme konto på dine enheder. Invitationskoden nedenfor er kun til at dele lageret med andre.</p>
+                        <p id="cloudSyncStatus" class="sync-status" role="status" aria-live="polite"></p>
+                        <form id="cloudLoginForm" class="cloud-form" novalidate>
+                            <label><span>E-mail</span><input id="cloudEmail" type="email" placeholder="din@email.dk" autocomplete="email" required></label>
+                            <label><span>Adgangskode</span><input id="cloudPassword" type="password" placeholder="Mindst 8 tegn ved oprettelse" autocomplete="current-password" required></label>
+                            <div class="cloud-auth-actions">
+                                <button id="cloudPasswordLogin" class="primary-button" type="submit">Log ind</button>
+                                <button id="cloudCreateAccount" class="secondary-button" type="button">Opret konto</button>
+                            </div>
+                            <button id="sendCloudLogin" class="text-button" type="button">Send loginlink i stedet</button>
+                            <button id="sendCloudPasswordReset" class="text-button" type="button">Glemt adgangskode?</button>
                             <p id="cloudLoginStatus" class="cloud-login-status" role="status" aria-live="polite"></p>
-                        </div>
+                        </form>
                         <div id="cloudConnectedActions" class="cloud-actions" hidden>
                             <p id="cloudUserEmail" class="row-meta"></p>
                             <button id="cloudSyncNow" class="primary-button" type="button">Synkroniser nu</button>
                             <button id="cloudSignOut" class="secondary-button" type="button">Log ud</button>
+                        </div>
+                        <div id="cloudPasswordResetForm" class="cloud-form" hidden>
+                            <p class="cloud-copy">Vælg en ny adgangskode til din konto.</p>
+                            <label><span>Ny adgangskode</span><input id="cloudNewPassword" type="password" autocomplete="new-password" required></label>
+                            <label><span>Gentag adgangskode</span><input id="cloudNewPasswordConfirm" type="password" autocomplete="new-password" required></label>
+                            <button id="saveCloudPassword" class="primary-button" type="button">Gem ny adgangskode</button>
+                            <p id="cloudPasswordResetStatus" class="cloud-login-status" role="status" aria-live="polite"></p>
                         </div>
                     </article>
                     <article class="panel-card">
@@ -210,6 +242,37 @@
                             <button id="joinHousehold" class="secondary-button" type="button">Tilmeld husstand</button>
                         </div>
                     </article>
+                </section>
+                <section class="panel-card data-tools-card" aria-labelledby="dataToolsTitle">
+                    <div class="card-header">
+                        <div><p class="eyebrow">Dine data</p><h2 id="dataToolsTitle">Backup og privatliv</h2></div>
+                    </div>
+                    <p class="cloud-copy">Download en fuld backup, eller gendan tidligere gemte data. Gendannelse erstatter lageret i den aktuelle husstand.</p>
+                    <div class="data-tools-actions">
+                        <button id="exportBackup" class="secondary-button" type="button">Download fuld backup</button>
+                        <button id="selectBackupFile" class="secondary-button" type="button">Vælg backup til gendannelse</button>
+                        <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
+                        <button id="deleteDataButton" class="secondary-button danger-action" type="button">Slet lokale data</button>
+                    </div>
+                    <div id="backupRestorePreview" class="backup-restore-preview" hidden>
+                        <p id="backupPreviewText"></p>
+                        <div class="data-tools-actions">
+                            <button id="cancelBackupRestore" class="secondary-button" type="button">Annuller</button>
+                            <button id="confirmBackupRestore" class="primary-button" type="button">Erstat med backup</button>
+                        </div>
+                    </div>
+                    <p id="dataToolsStatus" class="cloud-login-status" role="status" aria-live="polite"></p>
+                    <details class="privacy-details">
+                        <summary>Kort om privatliv og dine data</summary>
+                        <ul>
+                            <li>Uden login gemmes lagerdata lokalt i browseren på denne enhed.</li>
+                            <li>Med login synkroniseres lager, lokationer, indkøbsliste og beredskabsindstillinger via Supabase. Data deles med medlemmer af din husstand.</li>
+                            <li>E-mailadressen bruges til login og håndteres af Supabase Auth.</li>
+                            <li>Adgangskoder håndteres af Supabase Auth og indgår ikke i backupfiler.</li>
+                            <li>En backup indeholder dine varer, lokationer, indkøbsliste, beredskabsindstillinger og tema. Den indeholder ikke adgangskode eller login-session. Opbevar filen sikkert.</li>
+                            <li>Sletning af konto fjerner dine lokale data. Fælles husstandsdata bevares for andre medlemmer og slettes kun, hvis du er det sidste medlem.</li>
+                        </ul>
+                    </details>
                 </section>
             </div>
 
@@ -329,8 +392,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-    <script src="cloud.js?v=17"></script>
-    <script src="modern.js?v=16"></script>
+    <script src="cloud.js?v=20"></script>
+    <script src="modern.js?v=19"></script>
 </body>
 
 </html>

@@ -8,6 +8,13 @@
     url: "https://jwqtljsbobvuvwusjxtb.supabase.co",
     anonKey: "sb_publishable_k4lj7CaQ10LwFro9WuTGnw_csOroX9-"
   };
+  const AUTH_REDIRECT_URL = "https://gonggongdk.github.io/Lagerklar/";
+
+  function isPasswordRecoveryRedirect() {
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const searchParams = new URLSearchParams(window.location.search);
+    return hashParams.get("type") === "recovery" || searchParams.get("type") === "recovery";
+  }
 
   function normalizeSupabaseUrl(value) {
     const trimmed = String(value || "").trim().replace(/\/$/, "");
@@ -35,7 +42,9 @@
     retryTimer: null,
     retryAttempt: 0,
     showSyncOverlay: false,
-    reconnectSyncPending: !navigator.onLine
+    reconnectSyncPending: !navigator.onLine,
+    passwordRecovery: isPasswordRecoveryRedirect(),
+    lastSyncedAt: null
   };
   let householdTask = null;
 
@@ -63,6 +72,12 @@
   function dispatchSyncState(syncState, message) {
     window.dispatchEvent(new CustomEvent("lagerklar:sync-state", {
       detail: { state: syncState, message }
+    }));
+  }
+
+  function dispatchSyncStatus(status, message) {
+    window.dispatchEvent(new CustomEvent("lagerklar:sync-status", {
+      detail: { status, message }
     }));
   }
 
@@ -367,9 +382,15 @@
       const { data: sessionData } = await state.client.auth.getSession();
       state.user = sessionData?.session?.user ?? null;
 
-      state.client.auth.onAuthStateChange((_event, session) => {
+      state.client.auth.onAuthStateChange((authEvent, session) => {
+        if (authEvent === "PASSWORD_RECOVERY") state.passwordRecovery = true;
         state.user = session?.user ?? null;
         if (state.user) {
+          if (state.passwordRecovery) {
+            window.dispatchEvent(new Event("lagerklar:password-recovery"));
+            updateStatus(false);
+            return;
+          }
           setTimeout(() => {
             connectHousehold().catch(error => {
               notify("Kunne ikke klargøre husstanden: " + error.message, "danger");
@@ -389,7 +410,8 @@
       });
 
       updateStatus(false);
-      if (state.user) await connectHousehold();
+      if (state.user && !state.passwordRecovery) await connectHousehold();
+      if (state.passwordRecovery) window.dispatchEvent(new Event("lagerklar:password-recovery"));
       return true;
     } catch (error) {
       notify("Fejl under initialisering: " + error.message, "danger");
@@ -463,6 +485,81 @@
     return householdId;
   }
 
+  async function getAuthClient() {
+    if (!state.client) {
+      const initialized = await initialize();
+      if (!initialized || !state.client) {
+        throw new Error("Skyforbindelsen kunne ikke startes");
+      }
+    }
+    if (!state.client.auth) throw new Error("Autentisering er ikke tilgængelig");
+    return state.client.auth;
+  }
+
+  async function signInWithPassword(email, password) {
+    try {
+      const auth = await getAuthClient();
+      if (typeof auth.signInWithPassword !== "function") {
+        throw new Error("Login med adgangskode er ikke tilgængeligt");
+      }
+      return await auth.signInWithPassword({
+        email: String(email).trim().toLowerCase(),
+        password
+      });
+    } catch (error) {
+      return { error };
+    }
+  }
+
+  async function signUp(email, password) {
+    try {
+      const auth = await getAuthClient();
+      if (typeof auth.signUp !== "function") {
+        throw new Error("Kontooprettelse er ikke tilgængelig");
+      }
+      return await auth.signUp({
+        email: String(email).trim().toLowerCase(),
+        password,
+        options: { emailRedirectTo: AUTH_REDIRECT_URL }
+      });
+    } catch (error) {
+      return { error };
+    }
+  }
+
+  async function sendPasswordReset(email) {
+    try {
+      const auth = await getAuthClient();
+      if (typeof auth.resetPasswordForEmail !== "function") {
+        throw new Error("Nulstilling af adgangskode er ikke tilgængelig");
+      }
+      return await auth.resetPasswordForEmail(String(email).trim().toLowerCase(), {
+        redirectTo: `${AUTH_REDIRECT_URL}?type=recovery`
+      });
+    } catch (error) {
+      return { error };
+    }
+  }
+
+  async function updatePassword(password) {
+    if (!state.passwordRecovery || !state.user || !state.client) {
+      return { error: new Error("Åbn først linket til nulstilling af adgangskode") };
+    }
+    try {
+      const { data, error } = await state.client.auth.updateUser({ password });
+      if (error) return { error };
+      state.passwordRecovery = false;
+      window.history.replaceState(null, document.title, window.location.pathname);
+      window.dispatchEvent(new Event("lagerklar:password-recovery"));
+      connectHousehold().catch(error => {
+        notify("Adgangskoden blev ændret, men husstanden kunne ikke indlæses: " + error.message, "danger");
+      });
+      return { data };
+    } catch (error) {
+      return { error };
+    }
+  }
+
   async function signIn(email) {
     const normalizedEmail = String(email).trim().toLowerCase();
 
@@ -477,7 +574,7 @@
       const request = state.client.auth.signInWithOtp({
         email: normalizedEmail,
         options: {
-          emailRedirectTo: "https://gonggongdk.github.io/Lagerklar/",
+          emailRedirectTo: AUTH_REDIRECT_URL,
           shouldCreateUser: true
         }
       });
@@ -501,7 +598,7 @@
         body: JSON.stringify({
           email: normalizedEmail,
           create_user: true,
-          redirect_to: "https://gonggongdk.github.io/Lagerklar/"
+          redirect_to: AUTH_REDIRECT_URL
         })
       });
 
@@ -519,6 +616,8 @@
     clearTimeout(state.retryTimer);
     state.retryTimer = null;
     state.retryAttempt = 0;
+    state.passwordRecovery = false;
+    state.lastSyncedAt = null;
     await stopRealtime();
     if (state.client) await state.client.auth.signOut();
     state.user = null;
@@ -526,8 +625,103 @@
     updateStatus(false);
   }
 
+  function clearLocalData() {
+    const keysToRemove = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith("lagerklar_") && key !== CONFIG_KEY) keysToRemove.push(key);
+    }
+    keysToRemove.forEach(key => localStorage.removeItem(key));
+    state.householdId = null;
+    state.inviteCode = null;
+    state.lastSyncedAt = null;
+    state.passwordRecovery = false;
+    updateStatus(false);
+    dispatchSyncStatus("local", "Data gemmes lokalt på denne enhed.");
+    window.dispatchEvent(new Event("lagerklar:data-cleared"));
+  }
+
+  async function deleteAccount() {
+    if (!state.client || !state.user) return { error: new Error("Du skal være logget ind for at slette kontoen") };
+    if (state.syncing) return { error: new Error("Vent på, at synkroniseringen er færdig, før kontoen slettes") };
+
+    let response;
+    try {
+      response = await state.client.functions.invoke("delete-account");
+    } catch (error) {
+      return { error };
+    }
+    if (response.error) return { error: response.error };
+
+    clearTimeout(state.retryTimer);
+    clearTimeout(state.syncTimer);
+    state.retryTimer = null;
+    state.syncTimer = null;
+    let cleanupWarning = null;
+    try {
+      await stopRealtime();
+    } catch (error) {
+      cleanupWarning = error.message;
+    }
+    try {
+      const { error } = await state.client.auth.signOut({ scope: "local" });
+      if (error) cleanupWarning = error.message;
+    } catch (error) {
+      cleanupWarning = error.message;
+    }
+    state.user = null;
+    state.householdId = null;
+    state.inviteCode = null;
+    clearLocalData();
+    return {
+      data: response.data,
+      warning: cleanupWarning || (response.data?.cleanupPending ? "Husstandens tomme data kræver oprydning." : null)
+    };
+  }
+
+  async function prepareHouseholdReplacement() {
+    if (!state.client || !state.user || !state.householdId || !navigator.onLine) {
+      throw new Error("Husstandens data skal være online og forbundet før gendannelse");
+    }
+    if (state.syncing) throw new Error("Vent på, at synkroniseringen er færdig, før du gendanner");
+
+    const householdId = state.householdId;
+    const userId = state.user.id;
+    const [inventoryResult, locationsResult, shoppingResult, settingsResult] = await Promise.all([
+      state.client.from("inventory_items").select("id,data").eq("household_id", householdId),
+      state.client.from("location_sets").select("data").eq("household_id", householdId).maybeSingle(),
+      state.client.from("shopping_items").select("id,data").eq("household_id", householdId),
+      state.client.from("household_settings").select("data").eq("household_id", householdId).maybeSingle()
+    ]);
+    for (const result of [inventoryResult, locationsResult, shoppingResult, settingsResult]) {
+      if (result.error) throw result.error;
+    }
+    if (!isCurrentHousehold(householdId, userId)) {
+      throw new Error("Den aktive husstand blev ændret. Prøv igen");
+    }
+
+    const inventoryRows = (inventoryResult.data || []).filter(row => row.data?._deleted !== true);
+    const shoppingRows = (shoppingResult.data || []).filter(row => row.data?._deleted !== true);
+    const currentData = {
+      inventory: inventoryRows.map(row => ({ ...(row.data || {}), id: row.data?.id ?? row.id })),
+      locations: locationsResult.data?.data ?? null,
+      shopping: shoppingRows.map(row => ({ ...(row.data || {}), id: row.data?.id ?? row.id })),
+      prepper: settingsResult.data?.data ?? null
+    };
+
+    recordLocalDeletions({
+      inventory: inventoryRows.map(row => String(row.id)),
+      shopping: shoppingRows.map(row => String(row.id))
+    });
+    localStorage.setItem(
+      `lagerklar_sync_snapshot_${householdId}`,
+      JSON.stringify(snapshotState(currentData))
+    );
+  }
+
   async function syncAll({ blocking = false } = {}) {
     if (!state.client || !state.user || !state.householdId) return;
+    dispatchSyncStatus("syncing", "Synkroniserer lageret…");
     if (blocking) {
       state.showSyncOverlay = true;
       dispatchSyncState("syncing", "Kontrollerer og synkroniserer dine ændringer…");
@@ -640,8 +834,10 @@
       clearTimeout(state.retryTimer);
       state.retryTimer = null;
       state.retryAttempt = 0;
+      state.lastSyncedAt = new Date().toISOString();
       updateStatus(true);
       if (badge) badge.textContent = "Synkroniseret";
+      dispatchSyncStatus("synced", "Synkronisering bekræftet.");
       notify("Lager, lokationer, indkøbsliste og prepper-indstillinger er synkroniseret", "success");
       syncSucceeded = true;
     } catch (error) {
@@ -649,6 +845,7 @@
       syncFailure = error;
       console.error(error);
       if (badge) badge.textContent = "Synkronisering fejlede";
+      dispatchSyncStatus("failed", "Synkronisering fejlede. Dine lokale data er bevaret, og vi prøver igen.");
       notify("Synkronisering mislykkedes: " + error.message, "danger");
       if (isCurrentHousehold(householdId, userId)) scheduleSyncRetry();
     } finally {
@@ -734,6 +931,7 @@
     const joinedHouseholdId = typeof data === "string" ? data : data?.household_id;
     if (!joinedHouseholdId) return { error: new Error("Supabase returnerede ikke en husstands-id") };
 
+    if (state.householdId !== joinedHouseholdId) state.lastSyncedAt = null;
     switchLocalHousehold(joinedHouseholdId);
     state.householdId = joinedHouseholdId;
     state.inviteCode = null;
@@ -749,15 +947,25 @@
   window.LagerklarCloud = {
     initialize,
     signIn,
+    signInWithPassword,
+    signUp,
+    sendPasswordReset,
+    updatePassword,
+    deleteAccount,
+    clearLocalData,
     signOut,
     syncAll,
     recordLocalDeletions,
+    prepareHouseholdReplacement,
     loadInviteCode,
     joinHousehold,
     getConfig: readConfig,
     getUser: () => state.user,
     getHouseholdId: () => state.householdId,
     getInviteCode: () => state.inviteCode,
+    getLastSyncedAt: () => state.lastSyncedAt,
+    isSyncing: () => state.syncing,
+    isPasswordRecovery: () => state.passwordRecovery,
     isConnected: () => Boolean(state.user && state.householdId)
   };
 
@@ -775,15 +983,18 @@
 
   window.addEventListener("online", () => {
     state.retryAttempt = 0;
+    dispatchSyncStatus("syncing", "Forbindelsen er tilbage. Synkroniserer…");
     if (state.user && state.householdId) {
       state.reconnectSyncPending = false;
       syncAll({ blocking: true });
     } else {
       state.reconnectSyncPending = true;
+      dispatchSyncStatus("local", "Online igen. Dine lokale data er stadig kun på denne enhed, indtil du logger ind.");
     }
   });
   window.addEventListener("offline", () => {
     state.reconnectSyncPending = true;
+    dispatchSyncStatus("offline", "Offline — ændringer gemmes lokalt og synkroniseres, når forbindelsen er tilbage.");
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {

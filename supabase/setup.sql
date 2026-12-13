@@ -238,3 +238,26 @@ begin
   end if;
 end;
 $$;
+
+create or replace function public.delete_empty_households()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  deleted_count integer;
+begin
+  delete from public.households h
+  where not exists (
+    select 1
+    from public.household_members m
+    where m.household_id = h.id
+  );
+  get diagnostics deleted_count = row_count;
+  return deleted_count;
+end;
+$$;
+
+revoke all on function public.delete_empty_households() from public, anon, authenticated;
+grant execute on function public.delete_empty_households() to service_role;
