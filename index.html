@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="icons/forraadskammer.svg">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="modern.css?v=22">
+    <link rel="stylesheet" href="modern.css?v=23">
 </head>
 
 <body>
@@ -384,10 +384,24 @@
             <form id="itemForm" class="item-form">
                 <input id="editItemId" type="hidden">
                 <label class="full">Produktnavn<input id="itemName" type="text" required placeholder="Eksempel: Tomatkonserves"></label>
-                <label>Antal<input id="itemQuantity" type="number" min="1" value="1" required></label>
-                <label>Pris pr. stk.<input id="itemPrice" type="number" min="0" step="0.01" value="0"></label>
+                <label>Antal<input id="itemQuantity" type="number" min="0.001" step="any" value="1" required></label>
+                <label>Enhed<select id="itemUnit">
+                    <option value="stk">Stk.</option>
+                    <option value="kg">Kilogram (kg)</option>
+                    <option value="g">Gram (g)</option>
+                    <option value="l">Liter (l)</option>
+                    <option value="ml">Milliliter (ml)</option>
+                    <option value="pakke">Pakke</option>
+                    <option value="pose">Pose</option>
+                    <option value="dåse">Dåse</option>
+                    <option value="flaske">Flaske</option>
+                    <option value="æske">Æske</option>
+                    <option value="rulle">Rulle</option>
+                    <option value="portion">Portion</option>
+                </select></label>
+                <label>Pris pr. enhed<input id="itemPrice" type="number" min="0" step="0.01" value="0"></label>
                 <label>Kategori<select id="itemCategory"><option>Tørvarer</option><option>Konserves</option><option>Frost</option><option>Køl</option><option>Drikkevarer</option><option>Vand</option><option>Medicinsk</option><option>Personlig pleje</option><option>Andet</option></select></label>
-                <label>Minimumsbeholdning<input id="itemMinimum" type="number" min="0" value="0"></label>
+                <label><span id="itemMinimumLabel">Minimumsbeholdning (stk.)</span><input id="itemMinimum" type="number" min="0" step="any" value="0"></label>
                 <label>Udløbsdato<input id="itemExpiry" type="date"></label>
                 <label>Lokation<select id="storageLocation"></select></label>
                 <label>Reol eller skab<select id="rackLocation"></select></label>
@@ -415,7 +429,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
     <script src="cloud.js?v=21"></script>
-    <script src="modern.js?v=22"></script>
+    <script src="modern.js?v=23"></script>
 </body>
 
 </html>

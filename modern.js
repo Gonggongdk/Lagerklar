@@ -15,6 +15,21 @@ const defaults = {
   "Køleskab": { racks: { "Køleskab": ["Hylde 1"] } }
 };
 
+const UNIT_OPTIONS = [
+  { value: "stk", singular: "stk.", plural: "stk." },
+  { value: "kg", singular: "kg", plural: "kg" },
+  { value: "g", singular: "g", plural: "g" },
+  { value: "l", singular: "l", plural: "l" },
+  { value: "ml", singular: "ml", plural: "ml" },
+  { value: "pakke", singular: "pakke", plural: "pakker" },
+  { value: "pose", singular: "pose", plural: "poser" },
+  { value: "dåse", singular: "dåse", plural: "dåser" },
+  { value: "flaske", singular: "flaske", plural: "flasker" },
+  { value: "æske", singular: "æske", plural: "æsker" },
+  { value: "rulle", singular: "rulle", plural: "ruller" },
+  { value: "portion", singular: "portion", plural: "portioner" }
+];
+
 function readJson(key, fallback) {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
   catch (_) { return fallback; }
@@ -23,6 +38,12 @@ function readJson(key, fallback) {
 function saveJson(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
 function escapeHtml(value) { return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;"); }
 function makeId() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
+function getUnit(unit) { return UNIT_OPTIONS.find(option => option.value === unit) ?? UNIT_OPTIONS[0]; }
+function formatQuantity(quantity, unit) {
+  const formattedQuantity = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 3 }).format(Number(quantity) || 0);
+  const unitOption = getUnit(unit);
+  return `${formattedQuantity} ${Number(quantity) === 1 ? unitOption.singular : unitOption.plural}`;
+}
 
 let locations = readJson(KEYS.locations, null);
 if (Array.isArray(locations)) {
@@ -41,6 +62,7 @@ inventory = inventory.filter(item => item && typeof item === "object").map(item 
   id: item.id ?? makeId(),
   name: String(item.name ?? "Unavngivet vare"),
   quantity: Math.max(0, Number(item.quantity) || 0),
+  unit: getUnit(item.unit).value,
   price: Math.max(0, Number(item.price) || 0),
   expiry: item.expiry ?? "",
   category: item.category ?? "Andet",
@@ -56,6 +78,7 @@ shopping = shopping.filter(item => item && typeof item === "object").map(item =>
   id: item.id ?? makeId(),
   name: String(item.name ?? ""),
   quantity: Math.max(1, Number(item.quantity) || 1),
+  unit: getUnit(item.unit).value,
   checked: Boolean(item.checked),
   sourceItemId: item.sourceItemId ?? null
 })).filter(item => item.name);
@@ -224,6 +247,8 @@ function openItemModal(item = null) {
   el("editItemId").value = item?.id ?? "";
   el("itemName").value = item?.name ?? "";
   el("itemQuantity").value = item?.quantity ?? 1;
+  el("itemUnit").value = getUnit(item?.unit).value;
+  updateMinimumUnitLabel();
   el("itemPrice").value = item?.price ?? 0;
   el("itemCategory").value = item?.category ?? "Tørvarer";
   el("itemMinimum").value = item?.minimum ?? 0;
@@ -248,16 +273,21 @@ function closeItemModal() {
   document.body.classList.remove("modal-open");
 }
 
+function updateMinimumUnitLabel() {
+  el("itemMinimumLabel").textContent = `Minimumsbeholdning (${getUnit(el("itemUnit").value).singular})`;
+}
+
 el("itemForm").addEventListener("submit", event => {
   event.preventDefault();
   const id = el("editItemId").value;
   const name = el("itemName").value.trim();
   const quantity = Number(el("itemQuantity").value);
-  if (!name || !Number.isFinite(quantity) || quantity < 0) { toast("Kontrollér vareoplysningerne"); return; }
+  if (!name || !Number.isFinite(quantity) || quantity <= 0) { toast("Kontrollér vareoplysningerne"); return; }
 
   const location = [el("storageLocation")?.value, el("rackLocation")?.value, el("shelfLocation")?.value].filter(Boolean).join(" > ");
   const item = {
     id: id || makeId(), name, quantity,
+    unit: getUnit(el("itemUnit").value).value,
     price: Math.max(0, Number(el("itemPrice").value) || 0),
     category: el("itemCategory").value,
     minimum: Math.max(0, Number(el("itemMinimum").value) || 0),
@@ -331,7 +361,7 @@ function renderDashboardAttention() {
 
     const details = [];
     if (item.location) details.push(item.location);
-    if (lowStock) details.push(`${item.quantity} stk. · minimum ${item.minimum}`);
+    if (lowStock) details.push(`${formatQuantity(item.quantity, item.unit)} · minimum ${formatQuantity(item.minimum, item.unit)}`);
     const shoppingButton = lowStock
       ? `<button class="secondary-button" type="button" data-attention-shopping="${escapeHtml(item.id)}">Tilføj til indkøb</button>`
       : "";
@@ -350,13 +380,15 @@ function renderDashboardAttention() {
 }
 
 function renderDashboard() {
-  const totalUnits = inventory.reduce((sum, item) => sum + item.quantity, 0);
+  const unitTotals = new Map();
+  inventory.forEach(item => unitTotals.set(item.unit, (unitTotals.get(item.unit) ?? 0) + item.quantity));
+  const totalUnits = [...unitTotals].map(([unit, quantity]) => formatQuantity(quantity, unit)).join(" · ");
   const totalValue = inventory.reduce((sum, item) => sum + item.quantity * item.price, 0);
   const expiring = inventory.filter(item => item.expiry && daysToExpiry(item.expiry) >= 0 && daysToExpiry(item.expiry) <= 30);
   const low = inventory.filter(item => item.quantity <= item.minimum);
 
   el("metricProducts").textContent = inventory.length;
-  el("metricProductsSub").textContent = `${totalUnits} enheder i alt`;
+  el("metricProductsSub").textContent = totalUnits || "Ingen beholdning";
   el("metricValue").textContent = formatCurrency(totalValue);
   el("metricExpiring").textContent = expiring.length;
   el("metricLow").textContent = low.length;
@@ -371,12 +403,12 @@ function renderDashboard() {
   renderCategoryChart();
 
   const recent = [...inventory].sort((a,b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0,6);
-  el("recentList").innerHTML = recent.length ? `<table class="product-table"><thead><tr><th>Produkt</th><th>Antal</th><th>Kategori</th><th>Lokation</th></tr></thead><tbody>${recent.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong></td><td>${item.quantity}</td><td>${escapeHtml(item.category)}</td><td>${escapeHtml(item.location || "—")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty-state">Lageret er tomt.</div>`;
+  el("recentList").innerHTML = recent.length ? `<table class="product-table"><thead><tr><th>Produkt</th><th>Antal</th><th>Kategori</th><th>Lokation</th></tr></thead><tbody>${recent.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong></td><td>${formatQuantity(item.quantity, item.unit)}</td><td>${escapeHtml(item.category)}</td><td>${escapeHtml(item.location || "—")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty-state">Lageret er tomt.</div>`;
 }
 
 function categoryTotals() {
   const totals = {};
-  inventory.forEach(item => totals[item.category] = (totals[item.category] || 0) + item.quantity);
+  inventory.forEach(item => totals[item.category] = (totals[item.category] || 0) + 1);
   return Object.entries(totals).sort((a,b) => b[1] - a[1]);
 }
 
@@ -410,7 +442,7 @@ function renderInventory() {
 
   el("inventoryList").innerHTML = items.map(item => {
     const status = expiryStatus(item); const low = item.quantity <= item.minimum;
-    return `<article class="inventory-row"><div class="item-avatar">${escapeHtml(item.name.slice(0,1).toUpperCase())}</div><div class="inventory-name"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.category)}${item.notes ? ` · ${escapeHtml(item.notes)}` : ""}</span></div><div class="inventory-cell quantity-cell"><strong>${item.quantity} stk.</strong><span>${low ? "Lav beholdning" : "På lager"}</span></div><div class="inventory-cell"><strong>${formatCurrency(item.price * item.quantity)}</strong><span>${formatCurrency(item.price)} stk.</span></div><div class="inventory-cell"><strong>${escapeHtml(item.location || "Ingen lokation")}</strong><span>Placering</span></div><div class="inventory-cell"><strong>${item.expiry ? escapeHtml(item.expiry) : "—"}</strong><span class="status-pill ${status.className}">${status.label}</span></div><div class="row-actions"><button class="quantity-button" type="button" data-action="minus" data-id="${escapeHtml(item.id)}" aria-label="Reducer">−</button><button class="quantity-button" type="button" data-action="plus" data-id="${escapeHtml(item.id)}" aria-label="Øg">＋</button><button class="row-menu" type="button" data-action="edit" data-id="${escapeHtml(item.id)}" aria-label="Rediger">•••</button></div></article>`;
+    return `<article class="inventory-row"><div class="item-avatar">${escapeHtml(item.name.slice(0,1).toUpperCase())}</div><div class="inventory-name"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.category)}${item.notes ? ` · ${escapeHtml(item.notes)}` : ""}</span></div><div class="inventory-cell quantity-cell"><strong>${formatQuantity(item.quantity, item.unit)}</strong><span>${low ? "Lav beholdning" : "På lager"}</span></div><div class="inventory-cell"><strong>${formatCurrency(item.price * item.quantity)}</strong><span>${formatCurrency(item.price)} pr. ${getUnit(item.unit).singular}</span></div><div class="inventory-cell"><strong>${escapeHtml(item.location || "Ingen lokation")}</strong><span>Placering</span></div><div class="inventory-cell"><strong>${item.expiry ? escapeHtml(item.expiry) : "—"}</strong><span class="status-pill ${status.className}">${status.label}</span></div><div class="row-actions"><button class="quantity-button" type="button" data-action="minus" data-id="${escapeHtml(item.id)}" aria-label="Reducer">−</button><button class="quantity-button" type="button" data-action="plus" data-id="${escapeHtml(item.id)}" aria-label="Øg">＋</button><button class="row-menu" type="button" data-action="edit" data-id="${escapeHtml(item.id)}" aria-label="Rediger">•••</button></div></article>`;
   }).join("");
 }
 
@@ -424,7 +456,7 @@ function renderExpiry() {
   const sorted = [...dated].sort((a,b) => a.expiry.localeCompare(b.expiry));
   el("expiryList").innerHTML = sorted.length ? sorted.map(item => {
     const status = expiryStatus(item);
-    return `<div class="expiry-row"><div class="item-avatar">${escapeHtml(item.name.slice(0,1).toUpperCase())}</div><div><p class="row-title">${escapeHtml(item.name)}</p><p class="row-meta">${item.quantity} stk.</p></div><div class="expiry-location"><p class="row-meta">${escapeHtml(item.location || "Ingen lokation")}</p></div><div class="expiry-category"><span class="status-pill ${status.className}">${status.label}</span></div><button class="secondary-button" type="button" data-action="edit" data-id="${escapeHtml(item.id)}">Rediger</button></div>`;
+    return `<div class="expiry-row"><div class="item-avatar">${escapeHtml(item.name.slice(0,1).toUpperCase())}</div><div><p class="row-title">${escapeHtml(item.name)}</p><p class="row-meta">${formatQuantity(item.quantity, item.unit)}</p></div><div class="expiry-location"><p class="row-meta">${escapeHtml(item.location || "Ingen lokation")}</p></div><div class="expiry-category"><span class="status-pill ${status.className}">${status.label}</span></div><button class="secondary-button" type="button" data-action="edit" data-id="${escapeHtml(item.id)}">Rediger</button></div>`;
   }).join("") : `<div class="empty-state">Tilføj udløbsdatoer for at bruge FEFO.</div>`;
 }
 
@@ -460,7 +492,9 @@ function calculatePrep() {
   const people = Math.max(1, Number(el("prepPeople").value) || 1);
   const days = Math.max(1, Number(el("prepDays").value) || 1);
   const unitsPerDay = Math.max(1, Number(el("prepUnits").value) || 1);
-  const available = inventory.reduce((sum,item) => sum + item.quantity, 0);
+  const available = inventory
+    .filter(item => !["kg", "g", "l", "ml"].includes(item.unit))
+    .reduce((sum, item) => sum + item.quantity, 0);
   const estimated = Math.floor(available / (people * unitsPerDay));
   const coverage = Math.min(100, Math.round(estimated/days*100));
   const water = people * days * 3;
@@ -484,7 +518,7 @@ function renderShopping() {
     list.innerHTML = shopping.map(item => `
       <article class="shopping-row ${item.checked ? "checked" : ""}">
         <button class="shopping-check" type="button" data-shopping-toggle="${escapeHtml(item.id)}" aria-label="Markér som ${item.checked ? "ikke købt" : "købt"}">${item.checked ? "✓" : ""}</button>
-        <div class="shopping-name"><strong>${escapeHtml(item.name)}</strong><span>${item.quantity} stk.</span></div>
+        <div class="shopping-name"><strong>${escapeHtml(item.name)}</strong><span>${formatQuantity(item.quantity, item.unit)}</span></div>
         <button class="shopping-remove" type="button" data-shopping-remove="${escapeHtml(item.id)}" aria-label="Fjern vare">×</button>
       </article>
     `).join("");
@@ -496,20 +530,22 @@ function renderShopping() {
 
   el("lowStockShoppingList").innerHTML = lowItems.length ? lowItems.map(item => `
     <article class="suggestion-row">
-      <div><strong>${escapeHtml(item.name)}</strong><span>${item.quantity} på lager · minimum ${item.minimum}</span></div>
+      <div><strong>${escapeHtml(item.name)}</strong><span>${formatQuantity(item.quantity, item.unit)} på lager · minimum ${formatQuantity(item.minimum, item.unit)}</span></div>
       <button class="quantity-button" type="button" data-shopping-add-source="${escapeHtml(item.id)}" aria-label="Tilføj ${escapeHtml(item.name)}">＋</button>
     </article>
   `).join("") : `<div class="empty-state">Ingen varer har lav beholdning.</div>`;
 }
 
-function addShoppingItem(name, quantity = 1, sourceItemId = null) {
+function addShoppingItem(name, quantity = 1, sourceItemId = null, unit = "stk") {
   const cleanName = String(name).trim();
   if (!cleanName) return;
+  const itemUnit = getUnit(unit).value;
   const existing = shopping.find(item => item.sourceItemId === sourceItemId && sourceItemId);
   if (existing) {
     existing.quantity = Math.max(existing.quantity, Number(quantity) || 1);
+    existing.unit = itemUnit;
   } else {
-    shopping.unshift({ id: makeId(), name: cleanName, quantity: Math.max(1, Number(quantity) || 1), checked: false, sourceItemId });
+    shopping.unshift({ id: makeId(), name: cleanName, quantity: Math.max(1, Number(quantity) || 1), unit: itemUnit, checked: false, sourceItemId });
   }
   saveAll(); renderShopping(); toast("Tilføjet til indkøbslisten");
 }
@@ -812,6 +848,10 @@ function parseBackup(raw) {
     const price = Number(item.price);
     const minimum = Number(item.minimum);
     const createdAt = Number(item.createdAt);
+    const unit = item.unit ?? "stk";
+    if (!UNIT_OPTIONS.some(option => option.value === unit)) {
+      throw new Error(`Backupfilen indeholder en ugyldig enhed for "${item.name}".`);
+    }
     if (![quantity, price, minimum, createdAt].every(Number.isFinite) || quantity < 0 || price < 0 || minimum < 0) {
       throw new Error(`Backupfilen indeholder ugyldige tal for "${item.name}".`);
     }
@@ -822,6 +862,7 @@ function parseBackup(raw) {
       id: item.id,
       name: item.name.trim(),
       quantity,
+      unit,
       price,
       expiry: item.expiry ?? "",
       category: item.category ?? "Andet",
@@ -840,7 +881,9 @@ function parseBackup(raw) {
     }
     shoppingIds.add(item.id);
     const quantity = Number(item.quantity);
-    if (!Number.isFinite(quantity) || quantity < 1 ||
+    const unit = item.unit ?? "stk";
+    if (!UNIT_OPTIONS.some(option => option.value === unit) ||
+        !Number.isFinite(quantity) || quantity < 1 ||
         (item.sourceItemId != null && typeof item.sourceItemId !== "string")) {
       throw new Error(`Backupfilen indeholder ugyldigt antal for "${item.name}".`);
     }
@@ -848,6 +891,7 @@ function parseBackup(raw) {
       id: item.id,
       name: item.name.trim(),
       quantity,
+      unit,
       checked: item.checked,
       sourceItemId: item.sourceItemId ?? null
     };
@@ -1125,9 +1169,9 @@ window.addEventListener("lagerklar:sync-state", event => {
   if (syncState === "failed" && event.detail.message) toast(event.detail.message);
 });
 window.addEventListener("lagerklar:data-synced", () => {
-  inventory = readJson(KEYS.inventory, inventory);
+  inventory = readJson(KEYS.inventory, inventory).map(item => ({ ...item, unit: getUnit(item.unit).value }));
   locations = readJson(KEYS.locations, locations);
-  shopping = readJson(KEYS.shopping, shopping);
+  shopping = readJson(KEYS.shopping, shopping).map(item => ({ ...item, unit: getUnit(item.unit).value }));
   prepperState = readJson(KEYS.prepper, prepperState);
   populateLocationControls();
   render();
@@ -1192,6 +1236,7 @@ el("locationFilter").addEventListener("change", renderInventory);
 el("storageLocation").addEventListener("change", updateRackSelect);
 el("rackLocation").addEventListener("change", updateShelfSelect);
 el("shelfLocationSelect").addEventListener("change", updateShelfRackSelect);
+el("itemUnit").addEventListener("change", updateMinimumUnitLabel);
 
 el("shoppingForm").addEventListener("submit", event => {
   event.preventDefault();
@@ -1225,12 +1270,12 @@ el("lowStockShoppingList").addEventListener("click", event => {
   const button = event.target.closest("[data-shopping-add-source]");
   if (!button) return;
   const item = inventory.find(entry => entry.id === button.dataset.shoppingAddSource);
-  if (item) addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id);
+  if (item) addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id, item.unit);
 });
 
 el("addLowStockShopping").addEventListener("click", () => {
   const lowItems = inventory.filter(item => item.quantity <= item.minimum && item.minimum > 0);
-  lowItems.forEach(item => addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id));
+  lowItems.forEach(item => addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id, item.unit));
   if (!lowItems.length) toast("Ingen varer har lav beholdning");
 });
 
@@ -1263,7 +1308,7 @@ el("attentionList").addEventListener("click", event => {
   const shoppingButton = event.target.closest("[data-attention-shopping]");
   if (!shoppingButton) return;
   const item = inventory.find(entry => entry.id === shoppingButton.dataset.attentionShopping);
-  if (item) addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id);
+  if (item) addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id, item.unit);
 });
 
 el("addLocation").addEventListener("click", () => {
@@ -1352,8 +1397,8 @@ el("locationOverview").addEventListener("click", event => {
 el("calculatePrep").addEventListener("click", calculatePrep);
 
 el("exportButton").addEventListener("click", () => {
-  const header = ["Navn","Antal","Pris","Kategori","Udløbsdato","Lokation","Minimum","Noter"];
-  const rows = inventory.map(item => [item.name,item.quantity,item.price,item.category,item.expiry,item.location,item.minimum,item.notes]);
+  const header = ["Navn","Antal","Enhed","Pris pr. enhed","Kategori","Udløbsdato","Lokation","Minimum","Noter"];
+  const rows = inventory.map(item => [item.name,item.quantity,item.unit,item.price,item.category,item.expiry,item.location,item.minimum,item.notes]);
   const csv = [header, ...rows].map(row => row.map(value => `"${String(value ?? "").replaceAll('"','""')}"`).join(";")).join("\n");
   const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -1423,17 +1468,18 @@ function renderPrepper() {
   const waterNeed = people * days * 3;
 
   const waterStock = inventory
-    .filter(item => item.category === "Vand" || item.category === "Drikkevarer")
-    .reduce((sum, item) => sum + item.quantity, 0);
+    .filter(item => (item.category === "Vand" || item.category === "Drikkevarer") && ["l", "ml"].includes(item.unit))
+    .reduce((sum, item) => sum + item.quantity * (item.unit === "ml" ? 0.001 : 1), 0);
 
   const foodStock = inventory
     .filter(item => ["Tørvarer", "Konserves", "Frost", "Køl", "Drikkevarer"].includes(item.category))
+    .filter(item => !["kg", "g", "l", "ml"].includes(item.unit))
     .reduce((sum, item) => sum + item.quantity, 0);
   const mealNeed = people * days * 3;
   const foodDays = people ? Math.floor(foodStock / (people * 3)) : 0;
 
   el("prepperWaterNeed").textContent = `${waterNeed} liter`;
-  el("prepperWaterStock").textContent = `${waterStock} liter/enheder på lager`;
+  el("prepperWaterStock").textContent = `${formatQuantity(waterStock, "l")} på lager (liter/ml)`;
   el("prepperFoodCoverage").textContent = `${foodDays} dage`;
   el("prepperFoodNeed").textContent = `${mealNeed} måltidsenheder efter 3 måltider pr. person`;
 
