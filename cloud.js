@@ -1,6 +1,7 @@
 (() => {
   const CONFIG_KEY = "lagerklar_supabase_config";
   const HOUSEHOLD_KEY = "lagerklar_household_id";
+  const ACTIVE_HOUSEHOLD_KEY = "lagerklar_active_household_id";
 
   const DEFAULT_CONFIG = {
     url: "https://jwqtljsbobvuvwusjxtb.supabase.co",
@@ -25,8 +26,15 @@
     user: null,
     householdId: localStorage.getItem(HOUSEHOLD_KEY),
     inviteCode: null,
-    syncing: false
+    syncing: false,
+    syncRequested: false,
+    channel: null,
+    channelHouseholdId: null,
+    syncTimer: null,
+    retryTimer: null,
+    retryAttempt: 0
   };
+  let householdTask = null;
 
   function readConfig() {
     try {
@@ -47,6 +55,217 @@
 
   function notify(message, type = "info") {
     window.dispatchEvent(new CustomEvent("lagerklar:cloud-status", { detail: { message, type } }));
+  }
+
+  function scheduleSyncRetry() {
+    clearTimeout(state.retryTimer);
+    const delay = Math.min(30000, 1000 * (2 ** state.retryAttempt));
+    state.retryAttempt = Math.min(state.retryAttempt + 1, 5);
+    state.retryTimer = setTimeout(() => {
+      state.retryTimer = null;
+      syncAll();
+    }, delay);
+  }
+
+  function stableStringify(value) {
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+    if (value && typeof value === "object") {
+      return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+    }
+    return JSON.stringify(value);
+  }
+
+  function sameValue(left, right) {
+    return stableStringify(left) === stableStringify(right);
+  }
+
+  function mergeThreeWay(baseline, local, remote) {
+    if (sameValue(local, baseline)) return remote;
+    if (sameValue(remote, baseline)) return local;
+    if (local && remote && typeof local === "object" && typeof remote === "object" &&
+        !Array.isArray(local) && !Array.isArray(remote)) {
+      const merged = {};
+      const keys = new Set([
+        ...Object.keys(baseline || {}),
+        ...Object.keys(local),
+        ...Object.keys(remote)
+      ]);
+      for (const key of keys) {
+        const value = mergeThreeWay(baseline?.[key], local[key], remote[key]);
+        if (value !== undefined) merged[key] = value;
+      }
+      return merged;
+    }
+    return local;
+  }
+
+  function mapItems(items) {
+    return Object.fromEntries(items.map(item => [String(item.id), item]));
+  }
+
+  function reconcileItems(baseline, localItems, remoteItems, hasBaseline) {
+    const local = mapItems(localItems);
+    const remote = mapItems(remoteItems);
+    const base = hasBaseline ? baseline : {};
+    const resolved = {};
+    const upserts = [];
+    const deletes = [];
+    const ids = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
+
+    for (const id of ids) {
+      const localChanged = hasBaseline && !sameValue(local[id], base[id]);
+      const remoteChanged = hasBaseline && !sameValue(remote[id], base[id]);
+
+      if (!hasBaseline) {
+        const chosen = remote[id] ?? local[id];
+        if (chosen !== undefined) resolved[id] = chosen;
+        if (remote[id] === undefined && local[id] !== undefined) upserts.push(local[id]);
+      } else if (localChanged) {
+        if (local[id] === undefined) {
+          if (remote[id] !== undefined) deletes.push(id);
+        } else {
+          const value = remoteChanged
+            ? mergeThreeWay(base[id], local[id], remote[id])
+            : local[id];
+          resolved[id] = value;
+          if (!sameValue(value, remote[id])) upserts.push(value);
+        }
+      } else if (remoteChanged) {
+        if (remote[id] !== undefined) resolved[id] = remote[id];
+      } else if (local[id] !== undefined || remote[id] !== undefined) {
+        resolved[id] = local[id] ?? remote[id];
+      }
+    }
+
+    return { items: Object.values(resolved), upserts, deletes };
+  }
+
+  function reconcileValue(baseline, local, remote, hasBaseline) {
+    if (!hasBaseline) {
+      return { value: remote ?? local, push: remote == null && local != null };
+    }
+
+    const localChanged = !sameValue(local, baseline);
+    const remoteChanged = !sameValue(remote, baseline);
+    if (localChanged) {
+      const value = remoteChanged ? mergeThreeWay(baseline, local, remote) : local;
+      return { value, push: !sameValue(value, remote) };
+    }
+    if (remoteChanged) return { value: remote, push: false };
+    return { value: local ?? remote, push: false };
+  }
+
+  function getLocalState() {
+    return {
+      inventory: JSON.parse(localStorage.getItem("lagerklar_inventory") || "[]"),
+      locations: JSON.parse(localStorage.getItem("lagerklar_locations") || "null"),
+      shopping: JSON.parse(localStorage.getItem("lagerklar_shopping") || "[]"),
+      prepper: JSON.parse(localStorage.getItem("lagerklar_prepper") || "null")
+    };
+  }
+
+  function snapshotState(data) {
+    return {
+      version: 1,
+      inventory: mapItems(data.inventory),
+      locations: data.locations,
+      shopping: mapItems(data.shopping),
+      prepper: data.prepper
+    };
+  }
+
+  function isCurrentHousehold(householdId, userId) {
+    return state.householdId === householdId && state.user?.id === userId;
+  }
+
+  function saveLocalState(data) {
+    localStorage.setItem("lagerklar_inventory", JSON.stringify(data.inventory));
+    if (data.locations != null) localStorage.setItem("lagerklar_locations", JSON.stringify(data.locations));
+    localStorage.setItem("lagerklar_shopping", JSON.stringify(data.shopping));
+    if (data.prepper != null) localStorage.setItem("lagerklar_prepper", JSON.stringify(data.prepper));
+    window.dispatchEvent(new Event("lagerklar:data-synced"));
+  }
+
+  function switchLocalHousehold(householdId) {
+    const activeHouseholdId = localStorage.getItem(ACTIVE_HOUSEHOLD_KEY);
+    if (activeHouseholdId === householdId) return;
+
+    if (activeHouseholdId) {
+      localStorage.setItem(
+        `lagerklar_household_data_${activeHouseholdId}`,
+        JSON.stringify(getLocalState())
+      );
+      const saved = localStorage.getItem(`lagerklar_household_data_${householdId}`);
+      const nextState = saved
+        ? JSON.parse(saved)
+        : {
+            inventory: [],
+            locations: {},
+            shopping: [],
+            prepper: { adults: 2, children: 0, days: 3, checked: {} }
+          };
+      saveLocalState(nextState);
+    }
+
+    localStorage.setItem(ACTIVE_HOUSEHOLD_KEY, householdId);
+  }
+
+  async function connectHousehold() {
+    if (householdTask) return householdTask;
+    householdTask = (async () => {
+      const householdId = await ensureHousehold();
+      if (!householdId) {
+        updateStatus(false);
+        return;
+      }
+      switchLocalHousehold(householdId);
+      await loadInviteCode();
+      updateStatus(true);
+      await subscribeToChanges();
+      await syncAll();
+    })();
+    try {
+      await householdTask;
+    } finally {
+      householdTask = null;
+    }
+  }
+
+  async function stopRealtime() {
+    if (!state.channel) return;
+    const channel = state.channel;
+    state.channel = null;
+    state.channelHouseholdId = null;
+    const result = await state.client.removeChannel(channel);
+    if (result !== "ok") notify("Kunne ikke lukke live-synkroniseringen", "warning");
+  }
+
+  async function subscribeToChanges() {
+    if (!state.client || !state.householdId || typeof state.client.channel !== "function") return;
+    if (state.channelHouseholdId === state.householdId) return;
+
+    if (state.channel) await stopRealtime();
+
+    const householdId = state.householdId;
+    const channel = state.client.channel(`lagerklar-household-${householdId}`);
+    for (const table of ["inventory_items", "location_sets", "shopping_items", "household_settings"]) {
+      channel.on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table,
+        filter: `household_id=eq.${householdId}`
+      }, () => {
+        clearTimeout(state.syncTimer);
+        state.syncTimer = setTimeout(() => syncAll(), 250);
+      });
+    }
+    state.channel = channel;
+    state.channelHouseholdId = householdId;
+    channel.subscribe((status) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        notify("Live-synkronisering kunne ikke startes. Brug manuel synkronisering eller prøv igen senere.", "warning");
+      }
+    });
   }
 
   async function initialize() {
@@ -75,24 +294,24 @@
       state.client.auth.onAuthStateChange((_event, session) => {
         state.user = session?.user ?? null;
         if (state.user) {
-          ensureHousehold().then(async () => {
-            await loadInviteCode();
-            subscribeToChanges();
-            await syncAll();
-          });
+          setTimeout(() => {
+            connectHousehold().catch(error => {
+              notify("Kunne ikke klargøre husstanden: " + error.message, "danger");
+              updateStatus(false);
+            });
+          }, 0);
         } else {
           state.inviteCode = null;
+          clearTimeout(state.retryTimer);
+          state.retryTimer = null;
+          state.retryAttempt = 0;
+          stopRealtime().catch(error => notify("Kunne ikke lukke live-synkroniseringen: " + error.message, "warning"));
           updateStatus(false);
         }
       });
 
-      updateStatus(Boolean(state.user));
-      if (state.user) {
-        await ensureHousehold();
-        await loadInviteCode();
-        subscribeToChanges();
-        await syncAll();
-      }
+      updateStatus(false);
+      if (state.user) await connectHousehold();
       return true;
     } catch (error) {
       notify("Fejl under initialisering: " + error.message, "danger");
@@ -104,7 +323,7 @@
   function updateStatus(connected) {
     const badge = document.getElementById("cloudStateBadge");
     if (badge) {
-      badge.textContent = connected ? "Synkroniseret" : "Ikke forbundet";
+      badge.textContent = connected ? "Forbundet" : "Ikke forbundet";
       badge.className = `status-pill ${connected ? "" : "warning"}`;
     }
     const householdCode = document.getElementById("householdCode");
@@ -112,8 +331,8 @@
 
     window.dispatchEvent(new CustomEvent("lagerklar:cloud-status", {
       detail: {
-        message: connected ? "Synkroniseret med skyen" : "Lokal tilstand",
-        type: connected ? "success" : "warning",
+        message: connected ? "Forbundet med skyen" : "Lokal tilstand",
+        type: connected ? "info" : "warning",
         connected
       }
     }));
@@ -123,21 +342,23 @@
     if (!state.user || !state.client) return null;
 
     if (state.householdId) {
-      const { data: membership } = await state.client
+      const { data: membership, error } = await state.client
         .from("household_members")
         .select("household_id")
         .eq("household_id", state.householdId)
         .eq("user_id", state.user.id)
         .maybeSingle();
+      if (error) throw error;
       if (membership) return state.householdId;
     }
 
-    const { data: membership } = await state.client
+    const { data: membership, error: membershipError } = await state.client
       .from("household_members")
       .select("household_id")
       .eq("user_id", state.user.id)
       .limit(1)
       .maybeSingle();
+    if (membershipError) throw membershipError;
 
     if (membership?.household_id) {
       state.householdId = membership.household_id;
@@ -146,30 +367,22 @@
     }
 
     const name = state.user.user_metadata?.household_name || "Mit hjem";
-    const { data: household, error } = await state.client
-      .from("households")
-      .insert({ name })
-      .select("id")
-      .single();
+    const { data: householdId, error } = await state.client.rpc("create_household_for_current_user", {
+      p_name: name
+    });
 
     if (error) {
       notify("Kunne ikke oprette husstanden: " + error.message, "danger");
       return null;
     }
-
-    const { error: memberError } = await state.client.from("household_members").insert({
-      household_id: household.id,
-      user_id: state.user.id,
-      role: "owner"
-    });
-    if (memberError) {
-      notify("Kunne ikke tilføje dig til husstanden: " + memberError.message, "danger");
+    if (typeof householdId !== "string") {
+      notify("Supabase returnerede ikke et husstands-id", "danger");
       return null;
     }
 
-    state.householdId = household.id;
-    localStorage.setItem(HOUSEHOLD_KEY, household.id);
-    return household.id;
+    state.householdId = householdId;
+    localStorage.setItem(HOUSEHOLD_KEY, householdId);
+    return householdId;
   }
 
   async function signIn(email) {
@@ -225,129 +438,139 @@
   }
 
   async function signOut() {
+    clearTimeout(state.retryTimer);
+    state.retryTimer = null;
+    state.retryAttempt = 0;
+    await stopRealtime();
     if (state.client) await state.client.auth.signOut();
     state.user = null;
-    state.householdId = null;
     state.inviteCode = null;
-    localStorage.removeItem(HOUSEHOLD_KEY);
     updateStatus(false);
   }
 
   async function syncAll() {
-    if (!state.client || !state.user || !state.householdId || state.syncing) return;
+    if (!state.client || !state.user || !state.householdId) return;
+    if (state.syncing) {
+      state.syncRequested = true;
+      return;
+    }
+    const householdId = state.householdId;
+    const userId = state.user.id;
     state.syncing = true;
     const badge = document.getElementById("cloudStateBadge");
     if (badge) badge.textContent = "Synkroniserer…";
-    notify("Synkroniserer lager, lokationer og indkøbsliste…", "info");
+    notify("Synkroniserer lager, lokationer, indkøbsliste og prepper-indstillinger…", "info");
 
     try {
-      await pullAll();
-      await pushInventory();
-      await pushLocations();
-      await pushShopping();
-      await pullAll();
+      const [inventoryResult, locationsResult, shoppingResult, settingsResult] = await Promise.all([
+        state.client.from("inventory_items").select("id,data").eq("household_id", householdId),
+        state.client.from("location_sets").select("data").eq("household_id", householdId).maybeSingle(),
+        state.client.from("shopping_items").select("id,data").eq("household_id", householdId),
+        state.client.from("household_settings").select("data").eq("household_id", householdId).maybeSingle()
+      ]);
+      for (const result of [inventoryResult, locationsResult, shoppingResult, settingsResult]) {
+        if (result.error) throw result.error;
+      }
+      if (!isCurrentHousehold(householdId, userId)) return;
+
+      const local = getLocalState();
+      if (!Array.isArray(local.inventory) || !Array.isArray(local.shopping)) {
+        throw new Error("Lokale lager- eller indkøbsdata har et ugyldigt format");
+      }
+      const remote = {
+        inventory: (inventoryResult.data || []).map(row => ({
+          ...(row.data || {}),
+          id: row.data?.id ?? row.id
+        })),
+        locations: locationsResult.data?.data ?? null,
+        shopping: (shoppingResult.data || []).map(row => ({
+          ...(row.data || {}),
+          id: row.data?.id ?? row.id
+        })),
+        prepper: settingsResult.data?.data ?? null
+      };
+      const snapshotKey = `lagerklar_sync_snapshot_${householdId}`;
+      const storedSnapshot = localStorage.getItem(snapshotKey);
+      const baseline = storedSnapshot ? JSON.parse(storedSnapshot) : null;
+      const hasBaseline = Boolean(baseline?.version === 1);
+      const inventory = reconcileItems(baseline?.inventory, local.inventory, remote.inventory, hasBaseline);
+      const shopping = reconcileItems(baseline?.shopping, local.shopping, remote.shopping, hasBaseline);
+      const locations = reconcileValue(baseline?.locations, local.locations, remote.locations, hasBaseline);
+      const prepper = reconcileValue(baseline?.prepper, local.prepper, remote.prepper, hasBaseline);
+
+      if (!(await applyItemChanges("inventory_items", inventory, householdId, userId))) return;
+      if (!(await applyItemChanges("shopping_items", shopping, householdId, userId))) return;
+      if (!isCurrentHousehold(householdId, userId)) return;
+      if (locations.push && locations.value != null) {
+        const { error } = await state.client.from("location_sets").upsert({
+          household_id: householdId,
+          data: locations.value,
+          updated_at: new Date().toISOString()
+        });
+        if (error) throw error;
+      }
+      if (!isCurrentHousehold(householdId, userId)) return;
+      if (prepper.push && prepper.value != null) {
+        const { error } = await state.client.from("household_settings").upsert({
+          household_id: householdId,
+          data: prepper.value,
+          updated_at: new Date().toISOString()
+        });
+        if (error) throw error;
+      }
+
+      const resolved = {
+        inventory: inventory.items,
+        locations: locations.value,
+        shopping: shopping.items,
+        prepper: prepper.value
+      };
+      if (!isCurrentHousehold(householdId, userId)) return;
+      saveLocalState(resolved);
+      localStorage.setItem(snapshotKey, JSON.stringify(snapshotState(resolved)));
+      clearTimeout(state.retryTimer);
+      state.retryTimer = null;
+      state.retryAttempt = 0;
       updateStatus(true);
-      notify("Lager, lokationer og indkøbsliste er synkroniseret", "success");
+      if (badge) badge.textContent = "Synkroniseret";
+      notify("Lager, lokationer, indkøbsliste og prepper-indstillinger er synkroniseret", "success");
     } catch (error) {
+      if (!isCurrentHousehold(householdId, userId)) return;
       console.error(error);
       if (badge) badge.textContent = "Synkronisering fejlede";
       notify("Synkronisering mislykkedes: " + error.message, "danger");
+      if (isCurrentHousehold(householdId, userId)) scheduleSyncRetry();
     } finally {
       state.syncing = false;
+      if (state.syncRequested) {
+        state.syncRequested = false;
+        setTimeout(() => syncAll(), 0);
+      }
     }
   }
 
-  async function pushInventory() {
-    const inventory = JSON.parse(localStorage.getItem("lagerklar_inventory") || "[]");
-    if (!Array.isArray(inventory)) return;
-
-    if (inventory.length) {
-      const { error } = await state.client.from("inventory_items").upsert(
-        inventory.map(item => ({
+  async function applyItemChanges(table, changes, householdId, userId) {
+    if (!isCurrentHousehold(householdId, userId)) return false;
+    if (changes.upserts.length) {
+      const { error } = await state.client.from(table).upsert(
+        changes.upserts.map(item => ({
           id: String(item.id),
-          household_id: state.householdId,
+          household_id: householdId,
           data: item,
           updated_at: new Date().toISOString()
         }))
       );
       if (error) throw error;
     }
-
-    const { data: cloudRows, error } = await state.client
-      .from("inventory_items")
-      .select("id")
-      .eq("household_id", state.householdId);
-    if (error) throw error;
-
-    const localIds = new Set(inventory.map(item => String(item.id)));
-    const staleIds = (cloudRows || []).map(row => row.id).filter(id => !localIds.has(String(id)));
-    if (staleIds.length) {
-      const { error: deleteError } = await state.client.from("inventory_items").delete().in("id", staleIds);
-      if (deleteError) throw deleteError;
-    }
-  }
-
-  async function pushLocations() {
-    const locations = JSON.parse(localStorage.getItem("lagerklar_locations") || "null");
-    if (!locations) return;
-    const { error } = await state.client.from("location_sets").upsert({
-      household_id: state.householdId,
-      data: locations,
-      updated_at: new Date().toISOString()
-    });
-    if (error) throw error;
-  }
-
-  async function pushShopping() {
-    const shopping = JSON.parse(localStorage.getItem("lagerklar_shopping") || "[]");
-    if (!Array.isArray(shopping)) return;
-
-    if (shopping.length) {
-      const { error } = await state.client.from("shopping_items").upsert(
-        shopping.map(item => ({
-          id: String(item.id),
-          household_id: state.householdId,
-          data: item,
-          updated_at: new Date().toISOString()
-        }))
-      );
+    if (!isCurrentHousehold(householdId, userId)) return false;
+    if (changes.deletes.length) {
+      const { error } = await state.client.from(table)
+        .delete()
+        .eq("household_id", householdId)
+        .in("id", changes.deletes);
       if (error) throw error;
     }
-
-    const { data: cloudRows, error } = await state.client
-      .from("shopping_items")
-      .select("id")
-      .eq("household_id", state.householdId);
-    if (error) throw error;
-
-    const localIds = new Set(shopping.map(item => String(item.id)));
-    const staleIds = (cloudRows || []).map(row => row.id).filter(id => !localIds.has(String(id)));
-    if (staleIds.length) {
-      const { error: deleteError } = await state.client.from("shopping_items").delete().in("id", staleIds);
-      if (deleteError) throw deleteError;
-    }
-  }
-
-  async function pullAll() {
-    const [inventoryResult, locationsResult, shoppingResult] = await Promise.all([
-      state.client.from("inventory_items").select("id,data").eq("household_id", state.householdId),
-      state.client.from("location_sets").select("data").eq("household_id", state.householdId).maybeSingle(),
-      state.client.from("shopping_items").select("id,data").eq("household_id", state.householdId)
-    ]);
-    for (const result of [inventoryResult, locationsResult, shoppingResult]) {
-      if (result.error) throw result.error;
-    }
-
-    if (inventoryResult.data?.length) {
-      localStorage.setItem("lagerklar_inventory", JSON.stringify(inventoryResult.data.map(row => row.data)));
-    }
-    if (locationsResult.data?.data) {
-      localStorage.setItem("lagerklar_locations", JSON.stringify(locationsResult.data.data));
-    }
-    if (shoppingResult.data?.length) {
-      localStorage.setItem("lagerklar_shopping", JSON.stringify(shoppingResult.data.map(row => row.data)));
-    }
-    window.dispatchEvent(new Event("lagerklar:data-synced"));
+    return isCurrentHousehold(householdId, userId);
   }
 
   async function loadInviteCode() {
@@ -385,10 +608,13 @@
     const joinedHouseholdId = typeof data === "string" ? data : data?.household_id;
     if (!joinedHouseholdId) return { error: new Error("Supabase returnerede ikke en husstands-id") };
 
+    switchLocalHousehold(joinedHouseholdId);
     state.householdId = joinedHouseholdId;
     state.inviteCode = null;
     localStorage.setItem(HOUSEHOLD_KEY, state.householdId);
     await loadInviteCode();
+    updateStatus(true);
+    await subscribeToChanges();
     notify("Du er blevet medlem af husstanden", "success");
     await syncAll();
     return { householdId: state.householdId };
@@ -419,6 +645,14 @@
       return Boolean(state.user && state.householdId);
     }
   };
+
+  window.addEventListener("online", () => {
+    state.retryAttempt = 0;
+    syncAll();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncAll();
+  });
 
   initialize();
 })();

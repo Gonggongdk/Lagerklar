@@ -5,57 +5,65 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Lagerklar</title>
+    <title>Forrådskammer</title>
 
-    <meta name="theme-color" content="#111827">
+    <meta name="theme-color" content="#1f3f88">
     <meta name="description" content="Lagerstyring, udløbsoversigt og prepper-planlægning.">
 
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="modern.css?v=12">
+    <link rel="icon" type="image/svg+xml" href="icons/forraadskammer.svg">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="modern.css?v=14">
 </head>
 
 <body>
     <div id="appShell" class="app-shell">
         <aside class="sidebar">
-            <a class="brand" href="#" aria-label="Lagerklar forside">
-                <span class="brand-mark">LK</span>
-                <span>Lagerklar</span>
+            <a class="brand" href="#" aria-label="Forrådskammer forside">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg class="brand-icon" viewBox="0 0 40 40" fill="none">
+                        <path d="M8 34V11l12-6 12 6v23H8Z" />
+                        <path d="M8 17h24M8 25h24" />
+                        <path d="M13 12h5v5h-5zM22 18h5v7h-5zM13 26h5v5h-5z" />
+                    </svg>
+                </span>
+                <span>Forrådskammer</span>
             </a>
 
             <nav class="side-nav" aria-label="Primær navigation">
                 <button class="nav-item active" type="button" data-view="dashboard">
-                    <span class="nav-icon" aria-hidden="true">⌂</span><span>Overblik</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></svg></span><span>Overblik</span>
                 </button>
                 <button class="nav-item" type="button" data-view="inventory">
-                    <span class="nav-icon" aria-hidden="true">▦</span><span>Lager</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span><span>Lager</span>
                 </button>
                 <button class="nav-item" type="button" data-view="expiry">
-                    <span class="nav-icon" aria-hidden="true">◷</span><span>Udløb</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span>Udløb</span>
                 </button>
                 <button class="nav-item" type="button" data-view="locations">
-                    <span class="nav-icon" aria-hidden="true">⌖</span><span>Lokationer</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><span>Lokationer</span>
                 </button>
                 <button class="nav-item" type="button" data-view="shopping">
-                    <span class="nav-icon" aria-hidden="true">✓</span><span>Indkøbsliste</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M3 9h18l-2 11H5L3 9Z"/><path d="m7 9 2-5m8 5-2-5M9 13v3m6-3v3"/></svg></span><span>Indkøbsliste</span>
                 </button>
                 <button class="nav-item" type="button" data-view="cloud">
-                    <span class="nav-icon" aria-hidden="true">☁</span><span>Sky og familie</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M7.5 18.5H18a4 4 0 0 0 .4-8 6.5 6.5 0 0 0-12.5 1.1 3.5 3.5 0 0 0 1.6 6.9Z"/></svg></span><span>Sky og familie</span>
                 </button>
                 <button class="nav-item" type="button" data-view="insights">
-                    <span class="nav-icon" aria-hidden="true">↗</span><span>Statistik</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 19V5m0 14h16"/><path d="M8 16v-5m4 5V8m4 8V5"/></svg></span><span>Statistik</span>
                 </button>
                 <button class="nav-item" type="button" data-view="prepper">
-                    <span class="nav-icon" aria-hidden="true">◇</span><span>Beredskab</span>
+                    <span class="nav-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg></span><span>Beredskab</span>
                 </button>
             </nav>
 
             <button id="sidebarAdd" class="sidebar-add" type="button">
-                <span aria-hidden="true">＋</span> Tilføj vare
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-7-7h14"/></svg> Tilføj vare
             </button>
 
             <div class="sidebar-footer">
                 <button id="themeToggle" class="theme-button" type="button" aria-label="Skift tema">
-                    <span id="themeIcon">◐</span><span id="themeLabel">Mørkt tema</span>
+                    <span id="themeIcon" aria-hidden="true"></span><span id="themeLabel">Mørkt tema</span>
                 </button>
             </div>
         </aside>
@@ -67,27 +75,27 @@
                     <h1 id="viewTitle">Goddag</h1>
                 </div>
                 <div class="topbar-actions">
-                    <button id="headerSearch" class="icon-button" type="button" aria-label="Søg i lager">⌕</button>
-                    <button id="headerAdd" class="primary-button" type="button"><span aria-hidden="true">＋</span><span>Tilføj vare</span></button>
+                    <button id="headerSearch" class="icon-button" type="button" aria-label="Søg i lager"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
+                    <button id="headerAdd" class="primary-button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-7-7h14"/></svg><span>Tilføj vare</span></button>
                 </div>
             </header>
 
             <div id="dashboardView" class="view active">
                 <section class="metric-grid" aria-label="Nøgletal">
                     <article class="metric-card">
-                        <div class="metric-top"><span class="metric-label">Produkter</span><span class="metric-icon blue">▦</span></div>
+                        <div class="metric-top"><span class="metric-label">Produkter</span><span class="metric-icon blue"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span></div>
                         <strong id="metricProducts">0</strong><p id="metricProductsSub">0 enheder i alt</p>
                     </article>
                     <article class="metric-card">
-                        <div class="metric-top"><span class="metric-label">Lagerværdi</span><span class="metric-icon green">$</span></div>
+                        <div class="metric-top"><span class="metric-label">Lagerværdi</span><span class="metric-icon green"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5c-.6-.8-1.6-1.2-3-1.2-1.6 0-2.7.8-2.7 2s1 1.8 2.8 2.2 2.9 1 2.9 2.2-1.1 2.1-3 2.1c-1.5 0-2.7-.5-3.4-1.5M12.5 5.5v13"/></svg></span></div>
                         <strong id="metricValue">0 kr.</strong><p>Estimeret anskaffelsesværdi</p>
                     </article>
                     <article class="metric-card">
-                        <div class="metric-top"><span class="metric-label">Udløber snart</span><span class="metric-icon amber">◷</span></div>
+                        <div class="metric-top"><span class="metric-label">Udløber snart</span><span class="metric-icon amber"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span></div>
                         <strong id="metricExpiring">0</strong><p>Inden for de næste 30 dage</p>
                     </article>
                     <article class="metric-card">
-                        <div class="metric-top"><span class="metric-label">Lav beholdning</span><span class="metric-icon red">!</span></div>
+                        <div class="metric-top"><span class="metric-label">Lav beholdning</span><span class="metric-icon red"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 20H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg></span></div>
                         <strong id="metricLow">0</strong><p>Varer under minimum</p>
                     </article>
                 </section>
@@ -178,7 +186,7 @@
                 <section class="cloud-grid">
                     <article class="panel-card">
                         <div class="card-header">
-                            <div><p class="eyebrow">Cloud-sync</p><h2>Forbind Lagerklar</h2></div>
+                            <div><p class="eyebrow">Cloud-sync</p><h2>Forbind Forrådskammer</h2></div>
                             <span id="cloudStateBadge" class="status-pill warning">Ikke forbundet</span>
                         </div>
                         <div id="cloudLoginForm" class="cloud-form">
@@ -265,14 +273,23 @@
         </main>
 
         <nav class="mobile-nav" aria-label="Mobil navigation">
-            <button class="mobile-nav-item active" type="button" data-view="dashboard"><span>⌂</span><small>Overblik</small></button>
-            <button class="mobile-nav-item" type="button" data-view="inventory"><span>▦</span><small>Lager</small></button>
-            <button class="mobile-nav-item" type="button" data-view="expiry"><span>◷</span><small>Udløb</small></button>
-            <button class="mobile-nav-item" type="button" data-view="shopping"><span>✓</span><small>Indkøb</small></button>
-            <button class="mobile-nav-item" type="button" data-view="locations"><span>⌖</span><small>Steder</small></button>
-            <button class="mobile-nav-item" type="button" data-view="cloud"><span>☁</span><small>Sky</small></button>
-            <button class="mobile-nav-item" type="button" data-view="prepper"><span>◇</span><small>Beredskab</small></button>
+            <button class="mobile-nav-item active" type="button" data-view="dashboard"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></svg><small>Overblik</small></button>
+            <button class="mobile-nav-item" type="button" data-view="inventory"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><small>Lager</small></button>
+            <button class="mobile-nav-item" type="button" data-view="shopping"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18l-2 11H5L3 9Z"/><path d="m7 9 2-5m8 5-2-5M9 13v3m6-3v3"/></svg><small>Indkøb</small></button>
+            <button class="mobile-nav-item" type="button" data-view="prepper"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg><small>Beredskab</small></button>
+            <button id="mobileMoreButton" class="mobile-nav-item" type="button" aria-controls="mobileMorePanel" aria-expanded="false">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><small>Mere</small>
+            </button>
         </nav>
+        <section id="mobileMorePanel" class="mobile-more-panel" aria-label="Flere sider" hidden>
+            <p class="eyebrow">Flere sider</p>
+            <div class="mobile-more-grid">
+                <button class="mobile-more-item" type="button" data-view="expiry"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>Udløb</span></button>
+                <button class="mobile-more-item" type="button" data-view="locations"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Lokationer</span></button>
+                <button class="mobile-more-item" type="button" data-view="cloud"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18.5H18a4 4 0 0 0 .4-8 6.5 6.5 0 0 0-12.5 1.1 3.5 3.5 0 0 0 1.6 6.9Z"/></svg><span>Sky og familie</span></button>
+                <button class="mobile-more-item" type="button" data-view="insights"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16"/><path d="M8 16v-5m4 5V8m4 8V5"/></svg><span>Statistik</span></button>
+            </div>
+        </section>
     </div>
 
     <div id="itemModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle" hidden>
@@ -303,8 +320,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-    <script src="cloud.js?v=12"></script>
-    <script src="modern.js?v=12"></script>
+    <script src="cloud.js?v=14"></script>
+    <script src="modern.js?v=14"></script>
 </body>
 
 </html>

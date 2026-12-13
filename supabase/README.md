@@ -1,4 +1,4 @@
-# Lagerklar Supabase-opsætning
+# Forrådskammer Supabase-opsætning
 
 Denne guide aktiverer login, husstande og cloud-synkronisering.
 
@@ -8,6 +8,8 @@ Denne guide aktiverer login, husstande og cloud-synkronisering.
 2. Vent på, at databasen er klar.
 3. Åbn **SQL Editor** og kør indholdet af `setup.sql`.
 
+Hvis projektet allerede er sat op, skal `setup.sql` køres igen for at oprette tabellen til prepper-indstillinger, tildele de nødvendige databaseadgange og aktivere Realtime på synkroniseringstabellerne. Scriptet kan køres igen uden at oprette dublerede policies.
+
 ## 2. Hent appoplysninger
 
 Åbn **Project Settings → API** og find:
@@ -15,7 +17,7 @@ Denne guide aktiverer login, husstande og cloud-synkronisering.
 - **Project URL**
 - **anon public** nøgle
 
-Brug aldrig `service_role` nøglen i Lagerklar.
+Brug aldrig `service_role` nøglen i Forrådskammer.
 
 ## 3. Aktiver e-mail-login
 
@@ -27,14 +29,18 @@ I Supabase åbnes:
 
 Magic-link er den anbefalede metode.
 
-## 4. Indsæt oplysninger i Lagerklar
+## 4. Indsæt oplysninger i Forrådskammer
 
-På appens **Sky**-side indtastes URL og anon-nøgle. Derefter indtastes en e-mailadresse, og der sendes en loginlink.
+På appen **Forrådskammer** under **Sky og familie** indtastes URL og anon-nøgle. Derefter indtastes en e-mailadresse, og der sendes en loginlink.
 
 ## 5. Familieadgang
 
 Når den første bruger logger ind, oprettes automatisk en husstand. Appens **Sky**-side viser husstandens invitationkode. Familimedlemmer logger ind og indtaster koden for at tilslutte sig samme lager.
 
+Lager, lokationer, indkøbsliste og prepper-indstillinger synkroniseres mellem enheder, der er logget ind på samme husstand. Temaindstillingen er fortsat lokal for den enkelte enhed.
+
+Lokale ændringer bevares, mens enheden er offline, og synkroniseringen prøves igen, når netværket kommer tilbage. Hvis to enheder ændrer forskellige felter på samme vare samtidigt, flettes ændringerne. Hvis begge ændrer det samme felt, vinder den lokale enheds værdi. Vent på status **Synkroniseret**, før du regner med, at de seneste ændringer er kommet online.
+
 ## Sikkerhed
 
-SQL-skemaet bruger Row Level Security. Kun medlemmer af samme husstand kan læse eller redigere husstandens varer, lokationer og indkøbsliste.
+SQL-skemaet bruger Row Level Security. Kun medlemmer af samme husstand kan læse eller redigere dens data. Tilslutning til en husstand sker via invitationsfunktionen, så brugere ikke kan tilføje sig selv direkte til en husstand uden en gyldig kode.

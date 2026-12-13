@@ -81,6 +81,8 @@ function saveAll() {
   }
 }
 
+saveAll();
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("da-DK", { style: "currency", currency: "DKK", maximumFractionDigits: 0 }).format(value);
 }
@@ -108,9 +110,11 @@ function toast(message) {
 }
 
 function switchView(viewName) {
+  closeMobileMoreMenu();
   document.querySelectorAll(".view").forEach(view => view.classList.remove("active"));
   const target = el(`${viewName}View`); if (target) target.classList.add("active");
   document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === viewName));
+  el("mobileMoreButton")?.classList.toggle("active", ["expiry", "locations", "cloud", "insights"].includes(viewName));
 
   const titles = {
     dashboard: ["Overblik", "Goddag"],
@@ -122,10 +126,25 @@ function switchView(viewName) {
     insights: ["Statistik", "Indsigt og beredskab"],
     prepper: ["Beredskab", "Minimumbeskyttet i 72 timer"]
   };
-  const [eyebrow, title] = titles[viewName] ?? ["Overblik", "Lagerklar"];
+  const [eyebrow, title] = titles[viewName] ?? ["Overblik", "Forrådskammer"];
   el("viewEyebrow").textContent = eyebrow; el("viewTitle").textContent = title;
   window.scrollTo({ top: 0, behavior: "smooth" });
   render();
+}
+
+function closeMobileMoreMenu() {
+  const panel = el("mobileMorePanel");
+  const button = el("mobileMoreButton");
+  if (panel) panel.hidden = true;
+  button?.setAttribute("aria-expanded", "false");
+}
+
+function toggleMobileMoreMenu() {
+  const panel = el("mobileMorePanel");
+  const button = el("mobileMoreButton");
+  if (!panel || !button) return;
+  panel.hidden = !panel.hidden;
+  button.setAttribute("aria-expanded", String(!panel.hidden));
 }
 
 function populateSelect(select, values, selectedValue) {
@@ -398,7 +417,9 @@ function updateCloudUi() {
   if (connectedActions) connectedActions.hidden = !user;
   if (inviteForm) inviteForm.hidden = !user;
   if (el("cloudUserEmail")) el("cloudUserEmail").textContent = user?.email || "";
-  if (el("householdCode")) el("householdCode").textContent = cloud.getHouseholdId?.() || "Log ind for at se kode";
+  if (el("householdCode")) {
+    el("householdCode").textContent = cloud.getInviteCode?.() || (user ? "Henter kode…" : "Log ind for at se kode");
+  }
 }
 
 el("sendCloudLogin")?.addEventListener("click", async () => {
@@ -460,7 +481,13 @@ el("joinHousehold")?.addEventListener("click", async () => {
   const code = el("cloudInviteCode").value.trim();
   if (!code) return toast("Indtast en invitationkode");
   if (!window.LagerklarCloud.isConnected()) return toast("Log ind før du tilmelder en husstand");
-  const { error } = await window.LagerklarCloud.joinHousehold(code);
+  let result;
+  try {
+    result = await window.LagerklarCloud.joinHousehold(code);
+  } catch (error) {
+    return toast("Kunne ikke tilmelde husstand: " + error.message);
+  }
+  const { error } = result;
   if (error) toast("Kunne ikke tilmelde husstand: " + error.message);
   else {
     el("cloudInviteCode").value = "";
@@ -474,6 +501,7 @@ window.addEventListener("lagerklar:data-synced", () => {
   inventory = readJson(KEYS.inventory, inventory);
   locations = readJson(KEYS.locations, locations);
   shopping = readJson(KEYS.shopping, shopping);
+  prepperState = readJson(KEYS.prepper, prepperState);
   populateLocationControls();
   render();
 });
@@ -485,6 +513,15 @@ function render() {
 }
 
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.view)));
+el("mobileMoreButton")?.addEventListener("click", toggleMobileMoreMenu);
+document.addEventListener("click", event => {
+  if (!el("mobileMorePanel")?.contains(event.target) && !el("mobileMoreButton")?.contains(event.target)) {
+    closeMobileMoreMenu();
+  }
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeMobileMoreMenu();
+});
 document.querySelectorAll("[data-view-jump]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.viewJump)));
 [el("headerAdd"), el("sidebarAdd")].forEach(button => button?.addEventListener("click", () => openItemModal()));
 document.querySelectorAll("[data-close-modal]").forEach(button => button.addEventListener("click", closeItemModal));
@@ -633,7 +670,9 @@ if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-s
 function updateThemeButton() {
   const dark = document.body.classList.contains("dark");
   el("themeLabel").textContent = dark ? "Lyst tema" : "Mørkt tema";
-  el("themeIcon").textContent = dark ? "☀" : "◐";
+  el("themeIcon").innerHTML = dark
+    ? '<svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>'
+    : '<svg class="ui-icon" viewBox="0 0 24 24"><path d="M20.5 15.2A8.5 8.5 0 0 1 8.8 3.5 8.5 8.5 0 1 0 20.5 15.2Z"/></svg>';
 }
 
 el("themeToggle").addEventListener("click", () => {
@@ -646,7 +685,6 @@ updateThemeButton();
 populateLocationControls();
 renderLocationsFilters();
 calculatePrep();
-render();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(console.error));
@@ -737,3 +775,5 @@ el("prepperChecklist")?.addEventListener("click", event => {
   renderPrepper();
   toast(prepperState.checked[id] ? "Forsyning markeret som klar" : "Markering fjernet");
 });
+
+render();

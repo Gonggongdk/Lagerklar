@@ -1,12 +1,12 @@
 {
-  "name": "Lagerklar",
-  "short_name": "Lagerklar",
-  "description": "Overblik over dit hjemmelager, udløbsdatoer, lokationer og beredskab.",
+  "name": "Forrådskammer",
+  "short_name": "Forråd",
+  "description": "Overblik over hjemmets lager, indkøb, udløbsdatoer, lokationer og beredskab.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6f8",
-  "theme_color": "#315efb",
+  "background_color": "#f1f5fb",
+  "theme_color": "#1f3f88",
   "orientation": "any",
   "lang": "da",
   "categories": [
@@ -15,6 +15,12 @@
     "utilities"
   ],
   "icons": [
+    {
+      "src": "icons/forraadskammer.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "icons/icon-192.png",
       "sizes": "192x192",

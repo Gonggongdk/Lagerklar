@@ -1,7 +1,7 @@
-// Lagerklar Service Worker
+// Forrådskammer Service Worker
 // Version 1.0
 
-const CACHE_NAME = "lagerklar-v12";
+const CACHE_NAME = "lagerklar-v14";
 
 const FILES_TO_CACHE = [
     "./",
@@ -11,7 +11,8 @@ const FILES_TO_CACHE = [
     "./cloud.js",
     "./manifest.json",
     "./icons/icon-192.png",
-    "./icons/icon-512.png"
+    "./icons/icon-512.png",
+    "./icons/forraadskammer.svg"
 ];
 
 // Install
