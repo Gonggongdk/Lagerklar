@@ -1,9 +1,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const allowedOrigins = (Deno.env.get("APP_ORIGINS") ?? "https://gonggongdk.github.io")
-  .split(",")
-  .map(origin => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = new Set([
+  "https://gonggongdk.github.io",
+  ...(Deno.env.get("APP_ORIGINS") ?? "")
+    .split(",")
+    .map(origin => origin.trim())
+    .filter(Boolean)
+]);
 
 function jsonResponse(body: Record<string, unknown>, status: number, origin: string) {
   return new Response(JSON.stringify(body), {
@@ -20,7 +23,8 @@ function jsonResponse(body: Record<string, unknown>, status: number, origin: str
 
 Deno.serve(async request => {
   const origin = request.headers.get("origin") ?? "";
-  if (!allowedOrigins.includes(origin)) {
+  if (!allowedOrigins.has(origin)) {
+    console.warn("delete-account: blocked origin", origin || "(missing)");
     return new Response("Origin not allowed", { status: 403 });
   }
 

@@ -54,7 +54,7 @@ supabase link --project-ref <projekt-reference>
 supabase functions deploy delete-account
 ```
 
-Projekt-referencen er den første del af projektets Supabase-URL, før `.supabase.co`. Edge Function bruger Supabase' server-side `SUPABASE_SERVICE_ROLE_KEY`; den skal aldrig kopieres til appen eller deles. Standard tilladt browser-origin er `https://gonggongdk.github.io`. Ved lokal test kan tilladte origins sættes med Edge Function secret `APP_ORIGINS`, adskilt af kommaer.
+Projekt-referencen er den første del af projektets Supabase-URL, før `.supabase.co`. Edge Function bruger Supabase' server-side `SUPABASE_SERVICE_ROLE_KEY`; den skal aldrig kopieres til appen eller deles. Produktions-origin `https://gonggongdk.github.io` er altid tilladt. Ved lokal test kan ekstra origins sættes med Edge Function secret `APP_ORIGINS`, adskilt af kommaer. Angiv kun origin uden sti, fx `http://localhost:5500` — ikke `file://` eller `null`.
 
 Når en konto slettes, fjernes dens medlemskab. Husstandens data bevares, hvis andre medlemmer stadig er med; en husstand uden medlemmer og dens data slettes.
 
