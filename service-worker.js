@@ -1,7 +1,7 @@
 // Forrådskammer Service Worker
 // Version 1.0
 
-const CACHE_NAME = "lagerklar-v14";
+const CACHE_NAME = "lagerklar-v15";
 
 const FILES_TO_CACHE = [
     "./",

@@ -2,6 +2,7 @@
   const CONFIG_KEY = "lagerklar_supabase_config";
   const HOUSEHOLD_KEY = "lagerklar_household_id";
   const ACTIVE_HOUSEHOLD_KEY = "lagerklar_active_household_id";
+  const DELETIONS_KEY_PREFIX = "lagerklar_sync_deletions_";
 
   const DEFAULT_CONFIG = {
     url: "https://jwqtljsbobvuvwusjxtb.supabase.co",
@@ -79,6 +80,46 @@
     return stableStringify(left) === stableStringify(right);
   }
 
+  function readPendingDeletions(householdId) {
+    const stored = localStorage.getItem(`${DELETIONS_KEY_PREFIX}${householdId}`);
+    if (!stored) return { inventory: [], shopping: [] };
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed?.inventory) || !Array.isArray(parsed?.shopping)) {
+      throw new Error("Lokale slettekø har et ugyldigt format");
+    }
+    return {
+      inventory: [...new Set(parsed.inventory.map(String))],
+      shopping: [...new Set(parsed.shopping.map(String))]
+    };
+  }
+
+  function recordLocalDeletions(deletions) {
+    if (!Array.isArray(deletions?.inventory) || !Array.isArray(deletions?.shopping)) {
+      throw new Error("Lokale sletninger har et ugyldigt format");
+    }
+    const householdId = localStorage.getItem(ACTIVE_HOUSEHOLD_KEY);
+    if (!householdId) return;
+    const pending = readPendingDeletions(householdId);
+    for (const collection of ["inventory", "shopping"]) {
+      pending[collection] = [...new Set([...pending[collection], ...deletions[collection].map(String)])];
+    }
+    localStorage.setItem(`${DELETIONS_KEY_PREFIX}${householdId}`, JSON.stringify(pending));
+  }
+
+  function clearProcessedDeletions(householdId, processed) {
+    const key = `${DELETIONS_KEY_PREFIX}${householdId}`;
+    const pending = readPendingDeletions(householdId);
+    for (const collection of ["inventory", "shopping"]) {
+      const completed = new Set(processed[collection]);
+      pending[collection] = pending[collection].filter(id => !completed.has(id));
+    }
+    if (pending.inventory.length || pending.shopping.length) {
+      localStorage.setItem(key, JSON.stringify(pending));
+    } else {
+      localStorage.removeItem(key);
+    }
+  }
+
   function mergeThreeWay(baseline, local, remote) {
     if (sameValue(local, baseline)) return remote;
     if (sameValue(remote, baseline)) return local;
@@ -103,17 +144,27 @@
     return Object.fromEntries(items.map(item => [String(item.id), item]));
   }
 
-  function reconcileItems(baseline, localItems, remoteItems, hasBaseline) {
+  function reconcileItems(baseline, localItems, remoteItems, hasBaseline, pendingDeletes = new Set()) {
     const local = mapItems(localItems);
     const remote = mapItems(remoteItems);
     const base = hasBaseline ? baseline : {};
     const resolved = {};
     const upserts = [];
     const deletes = [];
-    const ids = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
+    const ids = new Set([
+      ...Object.keys(base),
+      ...Object.keys(local),
+      ...Object.keys(remote),
+      ...pendingDeletes
+    ]);
 
     for (const id of ids) {
-      const localChanged = hasBaseline && !sameValue(local[id], base[id]);
+      if (pendingDeletes.has(id)) {
+        if (remote[id] !== undefined) deletes.push(id);
+        continue;
+      }
+
+      const localChanged = hasBaseline && local[id] !== undefined && !sameValue(local[id], base[id]);
       const remoteChanged = hasBaseline && !sameValue(remote[id], base[id]);
 
       if (!hasBaseline) {
@@ -121,15 +172,11 @@
         if (chosen !== undefined) resolved[id] = chosen;
         if (remote[id] === undefined && local[id] !== undefined) upserts.push(local[id]);
       } else if (localChanged) {
-        if (local[id] === undefined) {
-          if (remote[id] !== undefined) deletes.push(id);
-        } else {
-          const value = remoteChanged
-            ? mergeThreeWay(base[id], local[id], remote[id])
-            : local[id];
-          resolved[id] = value;
-          if (!sameValue(value, remote[id])) upserts.push(value);
-        }
+        const value = remoteChanged
+          ? mergeThreeWay(base[id], local[id], remote[id])
+          : local[id];
+        resolved[id] = value;
+        if (!sameValue(value, remote[id])) upserts.push(value);
       } else if (remoteChanged) {
         if (remote[id] !== undefined) resolved[id] = remote[id];
       } else if (local[id] !== undefined || remote[id] !== undefined) {
@@ -493,8 +540,21 @@
       const storedSnapshot = localStorage.getItem(snapshotKey);
       const baseline = storedSnapshot ? JSON.parse(storedSnapshot) : null;
       const hasBaseline = Boolean(baseline?.version === 1);
-      const inventory = reconcileItems(baseline?.inventory, local.inventory, remote.inventory, hasBaseline);
-      const shopping = reconcileItems(baseline?.shopping, local.shopping, remote.shopping, hasBaseline);
+      const pendingDeletions = readPendingDeletions(householdId);
+      const inventory = reconcileItems(
+        baseline?.inventory,
+        local.inventory,
+        remote.inventory,
+        hasBaseline,
+        new Set(pendingDeletions.inventory)
+      );
+      const shopping = reconcileItems(
+        baseline?.shopping,
+        local.shopping,
+        remote.shopping,
+        hasBaseline,
+        new Set(pendingDeletions.shopping)
+      );
       const locations = reconcileValue(baseline?.locations, local.locations, remote.locations, hasBaseline);
       const prepper = reconcileValue(baseline?.prepper, local.prepper, remote.prepper, hasBaseline);
 
@@ -528,6 +588,7 @@
       if (!isCurrentHousehold(householdId, userId)) return;
       saveLocalState(resolved);
       localStorage.setItem(snapshotKey, JSON.stringify(snapshotState(resolved)));
+      clearProcessedDeletions(householdId, pendingDeletions);
       clearTimeout(state.retryTimer);
       state.retryTimer = null;
       state.retryAttempt = 0;
@@ -625,6 +686,7 @@
     signIn,
     signOut,
     syncAll,
+    recordLocalDeletions,
     loadInviteCode,
     joinHousehold,
     getConfig: readConfig,

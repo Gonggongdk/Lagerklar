@@ -70,10 +70,29 @@ prepperState.checked = prepperState.checked && typeof prepperState.checked === "
 const el = id => document.getElementById(id);
 
 function saveAll() {
+  const previousInventory = readJson(KEYS.inventory, inventory);
+  const previousShopping = readJson(KEYS.shopping, shopping);
+  if (saveAll.initialized) {
+    const inventoryIds = new Set(inventory.map(item => String(item.id)));
+    const shoppingIds = new Set(shopping.map(item => String(item.id)));
+    const deletions = {
+      inventory: previousInventory
+        .filter(item => item?.id != null && !inventoryIds.has(String(item.id)))
+        .map(item => String(item.id)),
+      shopping: previousShopping
+        .filter(item => item?.id != null && !shoppingIds.has(String(item.id)))
+        .map(item => String(item.id))
+    };
+    if (deletions.inventory.length || deletions.shopping.length) {
+      window.LagerklarCloud?.recordLocalDeletions?.(deletions);
+    }
+  }
+
   saveJson(KEYS.inventory, inventory);
   saveJson(KEYS.locations, locations);
   saveJson(KEYS.shopping, shopping);
   saveJson(KEYS.prepper, prepperState);
+  saveAll.initialized = true;
 
   if (window.LagerklarCloud?.isConnected()) {
     clearTimeout(saveAll.cloudTimer);
