@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="icons/forraadskammer.svg">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="modern.css?v=19">
+    <link rel="stylesheet" href="modern.css?v=20">
 </head>
 
 <body>
@@ -97,6 +97,17 @@
                         <button id="onboardingCloud" class="secondary-button" type="button">Konto og synkronisering</button>
                         <button id="dismissOnboarding" class="text-button" type="button">Skjul vejledningen</button>
                     </div>
+                </section>
+                <section id="attentionPanel" class="panel-card attention-panel" hidden aria-labelledby="attentionTitle">
+                    <div class="card-header">
+                        <div>
+                            <p class="eyebrow">Påmindelser</p>
+                            <h2 id="attentionTitle">Kræver opmærksomhed</h2>
+                        </div>
+                        <button class="text-button" type="button" data-view-jump="inventory">Se lager →</button>
+                    </div>
+                    <p id="attentionSummary" class="attention-summary"></p>
+                    <div id="attentionList" class="attention-list" role="list"></div>
                 </section>
                 <section class="metric-grid" aria-label="Nøgletal">
                     <article class="metric-card">
@@ -393,7 +404,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
     <script src="cloud.js?v=20"></script>
-    <script src="modern.js?v=19"></script>
+    <script src="modern.js?v=20"></script>
 </body>
 
 </html>

@@ -288,6 +288,66 @@ function deleteItem(id) {
   inventory = inventory.filter(entry => entry.id !== id); saveAll(); render(); toast("Varen blev slettet");
 }
 
+function renderDashboardAttention() {
+  const attentionItems = inventory.map(item => {
+    const days = item.expiry ? daysToExpiry(item.expiry) : null;
+    const hasStock = item.quantity > 0;
+    const expired = hasStock && days !== null && days < 0;
+    const expiringSoon = hasStock && days !== null && days >= 0 && days <= 14;
+    const lowStock = item.minimum > 0 && item.quantity <= item.minimum;
+    if (!expired && !expiringSoon && !lowStock) return null;
+
+    return {
+      item,
+      days,
+      expired,
+      expiringSoon,
+      lowStock,
+      priority: expired ? 0 : expiringSoon ? 1 : 2
+    };
+  }).filter(Boolean).sort((left, right) =>
+    left.priority - right.priority ||
+    (left.days ?? 9999) - (right.days ?? 9999) ||
+    left.item.quantity - right.item.quantity
+  );
+
+  const panel = el("attentionPanel");
+  panel.hidden = attentionItems.length === 0;
+  if (!attentionItems.length) return;
+
+  el("attentionSummary").textContent = attentionItems.length === 1
+    ? "1 vare kræver opmærksomhed."
+    : `${attentionItems.length} varer kræver opmærksomhed.`;
+  el("attentionList").innerHTML = attentionItems.slice(0, 6).map(({ item, days, expired, expiringSoon, lowStock }) => {
+    const tags = [];
+    if (expired) {
+      tags.push(`<span class="status-pill danger">Udløbet</span>`);
+    } else if (expiringSoon) {
+      const expiryLabel = days === 0 ? "Udløber i dag" : days === 1 ? "Udløber i morgen" : `Udløber om ${days} dage`;
+      tags.push(`<span class="status-pill ${days <= 3 ? "danger" : "warning"}">${expiryLabel}</span>`);
+    }
+    if (lowStock) tags.push(`<span class="status-pill danger">Lav beholdning</span>`);
+
+    const details = [];
+    if (item.location) details.push(item.location);
+    if (lowStock) details.push(`${item.quantity} stk. · minimum ${item.minimum}`);
+    const shoppingButton = lowStock
+      ? `<button class="secondary-button" type="button" data-attention-shopping="${escapeHtml(item.id)}">Tilføj til indkøb</button>`
+      : "";
+
+    return `<article class="attention-row" role="listitem">
+      <div class="attention-main">
+        <div class="attention-title"><strong>${escapeHtml(item.name)}</strong>${tags.join("")}</div>
+        <p class="attention-meta">${details.length ? details.map(escapeHtml).join(" · ") : "Tjek varen på lageret."}</p>
+      </div>
+      <div class="attention-actions">
+        ${shoppingButton}
+        <button class="secondary-button" type="button" data-attention-edit="${escapeHtml(item.id)}">Rediger</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+
 function renderDashboard() {
   const totalUnits = inventory.reduce((sum, item) => sum + item.quantity, 0);
   const totalValue = inventory.reduce((sum, item) => sum + item.quantity * item.price, 0);
@@ -299,6 +359,7 @@ function renderDashboard() {
   el("metricValue").textContent = formatCurrency(totalValue);
   el("metricExpiring").textContent = expiring.length;
   el("metricLow").textContent = low.length;
+  renderDashboardAttention();
 
   const next = [...inventory].filter(item => item.expiry).sort((a,b) => a.expiry.localeCompare(b.expiry)).slice(0,5);
   el("dashboardExpiryList").innerHTML = next.length ? next.map(item => {
@@ -1131,6 +1192,20 @@ el("inventoryList").addEventListener("click", event => {
   if (button.dataset.action === "plus") changeQuantity(id, 1);
   if (button.dataset.action === "minus") changeQuantity(id, -1);
   if (button.dataset.action === "edit") openItemModal(inventory.find(item => item.id === id));
+});
+
+el("attentionList").addEventListener("click", event => {
+  const editButton = event.target.closest("[data-attention-edit]");
+  if (editButton) {
+    const item = inventory.find(entry => entry.id === editButton.dataset.attentionEdit);
+    if (item) openItemModal(item);
+    return;
+  }
+
+  const shoppingButton = event.target.closest("[data-attention-shopping]");
+  if (!shoppingButton) return;
+  const item = inventory.find(entry => entry.id === shoppingButton.dataset.attentionShopping);
+  if (item) addShoppingItem(item.name, Math.max(1, item.minimum - item.quantity + 1), item.id);
 });
 
 el("addLocation").addEventListener("click", () => {

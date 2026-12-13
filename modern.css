@@ -98,6 +98,17 @@ button { cursor: pointer; }
 .status-pill.warning { background: var(--amber-soft); color: var(--amber); }
 .status-pill.danger { background: var(--red-soft); color: var(--red); }
 
+.attention-panel { margin-bottom: 14px; border-left: 4px solid var(--amber); }
+.attention-summary { margin: -4px 0 12px; color: var(--muted); font-size: 13px; }
+.attention-list { display: grid; gap: 8px; }
+.attention-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 13px; background: var(--surface-2); }
+.attention-main { min-width: 0; }
+.attention-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.attention-title > strong { overflow-wrap: anywhere; }
+.attention-meta { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.attention-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+.attention-actions .secondary-button { min-height: 36px; padding: 0 10px; font-size: 12px; }
+
 .category-chart { display: grid; gap: 15px; }
 .category-bar-row { display: grid; grid-template-columns: 90px 1fr 38px; align-items: center; gap: 9px; font-size: 12px; }
 .category-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
@@ -321,6 +332,9 @@ button { cursor: pointer; }
   .metric-card { min-height: 132px; padding: 14px; }
   .metric-card strong { margin-top: 17px; font-size: 24px; }
   .panel-card { padding: 15px; }
+  .attention-row { grid-template-columns: 1fr; }
+  .attention-actions { justify-content: stretch; }
+  .attention-actions .secondary-button { flex: 1; }
   .data-tools-actions { display: grid; grid-template-columns: 1fr; }
   .data-tools-actions button { width: 100%; }
   .inventory-toolbar { grid-template-columns: 1fr; }
