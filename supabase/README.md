@@ -8,7 +8,7 @@ Denne guide aktiverer login, husstande og cloud-synkronisering.
 2. Vent på, at databasen er klar.
 3. Åbn **SQL Editor** og kør indholdet af `setup.sql`.
 
-Hvis projektet allerede er sat op, skal `setup.sql` køres igen for at oprette tabellen til prepper-indstillinger, tildele de nødvendige databaseadgange og aktivere Realtime på synkroniseringstabellerne. Scriptet kan køres igen uden at oprette dublerede policies.
+Hvis projektet allerede er sat op, skal `setup.sql` køres igen for at oprette tabellen til prepper-indstillinger, tildele de nødvendige databaseadgange, forhindre direkte sletning af synkroniserede varer og aktivere Realtime. Scriptet kan køres igen uden at oprette dublerede policies.
 
 ## 2. Hent appoplysninger
 

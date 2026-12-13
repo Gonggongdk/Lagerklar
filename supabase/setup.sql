@@ -131,10 +131,6 @@ create policy "Members can update inventory"
 on public.inventory_items for update
 using (public.is_household_member(household_id));
 
-create policy "Members can delete inventory"
-on public.inventory_items for delete
-using (public.is_household_member(household_id));
-
 create policy "Members can view locations"
 ON public.location_sets for select
 using (public.is_household_member(household_id));
@@ -157,10 +153,6 @@ with check (public.is_household_member(household_id));
 
 create policy "Members can update shopping"
 ON public.shopping_items for update
-using (public.is_household_member(household_id));
-
-create policy "Members can delete shopping"
-ON public.shopping_items for delete
 using (public.is_household_member(household_id));
 
 create policy "Members can view household settings"
@@ -187,10 +179,11 @@ from anon;
 
 grant usage on schema public to authenticated;
 grant select on table public.households, public.household_members to authenticated;
-grant select, insert, update, delete on table public.inventory_items to authenticated;
+grant select, insert, update on table public.inventory_items to authenticated;
 grant select, insert, update on table public.location_sets to authenticated;
-grant select, insert, update, delete on table public.shopping_items to authenticated;
+grant select, insert, update on table public.shopping_items to authenticated;
 grant select, insert, update on table public.household_settings to authenticated;
+revoke delete on table public.inventory_items, public.shopping_items from public, anon, authenticated;
 
 create or replace function public.join_household_by_invite(p_invite_code text)
 returns uuid

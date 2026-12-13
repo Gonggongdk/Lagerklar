@@ -1,14 +1,14 @@
 // Forrådskammer Service Worker
 // Version 1.0
 
-const CACHE_NAME = "lagerklar-v16";
+const CACHE_NAME = "lagerklar-v17";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
-    "./modern.css",
-    "./modern.js",
-    "./cloud.js",
+    "./modern.css?v=16",
+    "./modern.js?v=16",
+    "./cloud.js?v=17",
     "./manifest.json",
     "./icons/icon-192.png",
     "./icons/icon-512.png",

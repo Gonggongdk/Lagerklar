@@ -152,7 +152,14 @@
     return Object.fromEntries(items.map(item => [String(item.id), item]));
   }
 
-  function reconcileItems(baseline, localItems, remoteItems, hasBaseline, pendingDeletes = new Set()) {
+  function reconcileItems(
+    baseline,
+    localItems,
+    remoteItems,
+    hasBaseline,
+    pendingDeletes = new Set(),
+    remoteDeletes = new Set()
+  ) {
     const local = mapItems(localItems);
     const remote = mapItems(remoteItems);
     const base = hasBaseline ? baseline : {};
@@ -163,12 +170,16 @@
       ...Object.keys(base),
       ...Object.keys(local),
       ...Object.keys(remote),
-      ...pendingDeletes
+      ...pendingDeletes,
+      ...remoteDeletes
     ]);
 
     for (const id of ids) {
+      if (remoteDeletes.has(id)) continue;
+
       if (pendingDeletes.has(id)) {
-        if (remote[id] !== undefined) deletes.push(id);
+        const data = remote[id] ?? base[id] ?? local[id];
+        if (data !== undefined) deletes.push({ id, data });
         continue;
       }
 
@@ -186,7 +197,15 @@
         resolved[id] = value;
         if (!sameValue(value, remote[id])) upserts.push(value);
       } else if (remoteChanged) {
-        if (remote[id] !== undefined) resolved[id] = remote[id];
+        if (remote[id] !== undefined) {
+          resolved[id] = remote[id];
+        } else {
+          const value = local[id] ?? base[id];
+          if (value !== undefined) {
+            resolved[id] = value;
+            upserts.push(value);
+          }
+        }
       } else if (local[id] !== undefined || remote[id] !== undefined) {
         resolved[id] = local[id] ?? remote[id];
       }
@@ -277,7 +296,9 @@
       await loadInviteCode();
       updateStatus(true);
       await subscribeToChanges();
-      await syncAll({ blocking: navigator.onLine });
+      const blocking = state.reconnectSyncPending && navigator.onLine;
+      if (blocking) state.reconnectSyncPending = false;
+      await syncAll({ blocking });
     })();
     try {
       await householdTask;
@@ -540,13 +561,21 @@
       if (!Array.isArray(local.inventory) || !Array.isArray(local.shopping)) {
         throw new Error("Lokale lager- eller indkøbsdata har et ugyldigt format");
       }
+      const inventoryRows = inventoryResult.data || [];
+      const shoppingRows = shoppingResult.data || [];
+      const remoteInventoryDeletes = new Set(
+        inventoryRows.filter(row => row.data?._deleted === true).map(row => String(row.id))
+      );
+      const remoteShoppingDeletes = new Set(
+        shoppingRows.filter(row => row.data?._deleted === true).map(row => String(row.id))
+      );
       const remote = {
-        inventory: (inventoryResult.data || []).map(row => ({
+        inventory: inventoryRows.filter(row => row.data?._deleted !== true).map(row => ({
           ...(row.data || {}),
           id: row.data?.id ?? row.id
         })),
         locations: locationsResult.data?.data ?? null,
-        shopping: (shoppingResult.data || []).map(row => ({
+        shopping: shoppingRows.filter(row => row.data?._deleted !== true).map(row => ({
           ...(row.data || {}),
           id: row.data?.id ?? row.id
         })),
@@ -562,17 +591,27 @@
         local.inventory,
         remote.inventory,
         hasBaseline,
-        new Set(pendingDeletions.inventory)
+        new Set(pendingDeletions.inventory),
+        remoteInventoryDeletes
       );
       const shopping = reconcileItems(
         baseline?.shopping,
         local.shopping,
         remote.shopping,
         hasBaseline,
-        new Set(pendingDeletions.shopping)
+        new Set(pendingDeletions.shopping),
+        remoteShoppingDeletes
       );
       const locations = reconcileValue(baseline?.locations, local.locations, remote.locations, hasBaseline);
       const prepper = reconcileValue(baseline?.prepper, local.prepper, remote.prepper, hasBaseline);
+      const resolved = {
+        inventory: inventory.items,
+        locations: locations.value,
+        shopping: shopping.items,
+        prepper: prepper.value
+      };
+      if (!isCurrentHousehold(householdId, userId)) return;
+      saveLocalState(resolved);
 
       if (!(await applyItemChanges("inventory_items", inventory, householdId, userId))) return;
       if (!(await applyItemChanges("shopping_items", shopping, householdId, userId))) return;
@@ -595,14 +634,7 @@
         if (error) throw error;
       }
 
-      const resolved = {
-        inventory: inventory.items,
-        locations: locations.value,
-        shopping: shopping.items,
-        prepper: prepper.value
-      };
       if (!isCurrentHousehold(householdId, userId)) return;
-      saveLocalState(resolved);
       localStorage.setItem(snapshotKey, JSON.stringify(snapshotState(resolved)));
       clearProcessedDeletions(householdId, pendingDeletions);
       clearTimeout(state.retryTimer);
@@ -654,10 +686,14 @@
     }
     if (!isCurrentHousehold(householdId, userId)) return false;
     if (changes.deletes.length) {
-      const { error } = await state.client.from(table)
-        .delete()
-        .eq("household_id", householdId)
-        .in("id", changes.deletes);
+      const { error } = await state.client.from(table).upsert(
+        changes.deletes.map(({ id, data }) => ({
+          id: String(id),
+          household_id: householdId,
+          data: { ...data, id: String(id), _deleted: true },
+          updated_at: new Date().toISOString()
+        }))
+      );
       if (error) throw error;
     }
     return isCurrentHousehold(householdId, userId);
@@ -739,8 +775,12 @@
 
   window.addEventListener("online", () => {
     state.retryAttempt = 0;
-    state.reconnectSyncPending = false;
-    syncAll({ blocking: true });
+    if (state.user && state.householdId) {
+      state.reconnectSyncPending = false;
+      syncAll({ blocking: true });
+    } else {
+      state.reconnectSyncPending = true;
+    }
   });
   window.addEventListener("offline", () => {
     state.reconnectSyncPending = true;
