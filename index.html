@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="icons/forraadskammer.svg">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="modern.css?v=15">
+    <link rel="stylesheet" href="modern.css?v=16">
 </head>
 
 <body>
@@ -314,14 +314,23 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="syncLoadingOverlay" class="sync-loading-overlay" hidden>
+        <div class="sync-loading-card" role="status" aria-live="polite" aria-atomic="true">
+            <span class="sync-loading-spinner" aria-hidden="true"></span>
+            <div>
+                <strong>Synkroniserer dit lager</strong>
+                <p id="syncLoadingMessage">Kontrollerer og synkroniserer dine ændringer…</p>
+            </div>
+        </div>
+    </div>
 
     <!-- Den gamle app forbliver skjult for kompatibilitet under opdateringen. -->
     <div class="app" hidden>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-    <script src="cloud.js?v=15"></script>
-    <script src="modern.js?v=15"></script>
+    <script src="cloud.js?v=16"></script>
+    <script src="modern.js?v=16"></script>
 </body>
 
 </html>

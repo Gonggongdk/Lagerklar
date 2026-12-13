@@ -33,7 +33,9 @@
     channelHouseholdId: null,
     syncTimer: null,
     retryTimer: null,
-    retryAttempt: 0
+    retryAttempt: 0,
+    showSyncOverlay: false,
+    reconnectSyncPending: !navigator.onLine
   };
   let householdTask = null;
 
@@ -56,6 +58,12 @@
 
   function notify(message, type = "info") {
     window.dispatchEvent(new CustomEvent("lagerklar:cloud-status", { detail: { message, type } }));
+  }
+
+  function dispatchSyncState(syncState, message) {
+    window.dispatchEvent(new CustomEvent("lagerklar:sync-state", {
+      detail: { state: syncState, message }
+    }));
   }
 
   function scheduleSyncRetry() {
@@ -269,7 +277,7 @@
       await loadInviteCode();
       updateStatus(true);
       await subscribeToChanges();
-      await syncAll();
+      await syncAll({ blocking: navigator.onLine });
     })();
     try {
       await householdTask;
@@ -352,6 +360,8 @@
           clearTimeout(state.retryTimer);
           state.retryTimer = null;
           state.retryAttempt = 0;
+          state.showSyncOverlay = false;
+          dispatchSyncState("cancelled", "");
           stopRealtime().catch(error => notify("Kunne ikke lukke live-synkroniseringen: " + error.message, "warning"));
           updateStatus(false);
         }
@@ -495,8 +505,12 @@
     updateStatus(false);
   }
 
-  async function syncAll() {
+  async function syncAll({ blocking = false } = {}) {
     if (!state.client || !state.user || !state.householdId) return;
+    if (blocking) {
+      state.showSyncOverlay = true;
+      dispatchSyncState("syncing", "Kontrollerer og synkroniserer dine ændringer…");
+    }
     if (state.syncing) {
       state.syncRequested = true;
       return;
@@ -507,6 +521,8 @@
     const badge = document.getElementById("cloudStateBadge");
     if (badge) badge.textContent = "Synkroniserer…";
     notify("Synkroniserer lager, lokationer, indkøbsliste og prepper-indstillinger…", "info");
+    let syncSucceeded = false;
+    let syncFailure = null;
 
     try {
       const [inventoryResult, locationsResult, shoppingResult, settingsResult] = await Promise.all([
@@ -595,8 +611,10 @@
       updateStatus(true);
       if (badge) badge.textContent = "Synkroniseret";
       notify("Lager, lokationer, indkøbsliste og prepper-indstillinger er synkroniseret", "success");
+      syncSucceeded = true;
     } catch (error) {
       if (!isCurrentHousehold(householdId, userId)) return;
+      syncFailure = error;
       console.error(error);
       if (badge) badge.textContent = "Synkronisering fejlede";
       notify("Synkronisering mislykkedes: " + error.message, "danger");
@@ -605,7 +623,18 @@
       state.syncing = false;
       if (state.syncRequested) {
         state.syncRequested = false;
-        setTimeout(() => syncAll(), 0);
+        setTimeout(() => syncAll({ blocking: state.showSyncOverlay }), 0);
+        return;
+      }
+      if (state.showSyncOverlay) {
+        state.showSyncOverlay = false;
+        if (syncSucceeded) {
+          dispatchSyncState("synced", "Dine ændringer er bekræftet online.");
+        } else if (syncFailure) {
+          dispatchSyncState("failed", "Synkronisering kunne ikke bekræftes. Dine lokale data er bevaret, og vi prøver igen.");
+        } else {
+          dispatchSyncState("failed", "Synkroniseringen blev afbrudt. Dine lokale data er bevaret.");
+        }
       }
     }
   }
@@ -710,10 +739,21 @@
 
   window.addEventListener("online", () => {
     state.retryAttempt = 0;
-    syncAll();
+    state.reconnectSyncPending = false;
+    syncAll({ blocking: true });
+  });
+  window.addEventListener("offline", () => {
+    state.reconnectSyncPending = true;
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") syncAll();
+    if (document.visibilityState === "visible") {
+      if (state.reconnectSyncPending && navigator.onLine) {
+        state.reconnectSyncPending = false;
+        syncAll({ blocking: true });
+      } else {
+        syncAll();
+      }
+    }
   });
 
   initialize();

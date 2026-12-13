@@ -516,6 +516,21 @@ el("joinHousehold")?.addEventListener("click", async () => {
 });
 
 window.addEventListener("lagerklar:cloud-status", () => updateCloudUi());
+window.addEventListener("lagerklar:sync-state", event => {
+  const overlay = el("syncLoadingOverlay");
+  if (!overlay) return;
+  const syncState = event.detail?.state;
+  if (syncState === "syncing") {
+    el("syncLoadingMessage").textContent = event.detail.message;
+    overlay.hidden = false;
+    document.querySelector(".app-shell")?.setAttribute("aria-busy", "true");
+    return;
+  }
+
+  overlay.hidden = true;
+  document.querySelector(".app-shell")?.setAttribute("aria-busy", "false");
+  if (syncState === "failed" && event.detail.message) toast(event.detail.message);
+});
 window.addEventListener("lagerklar:data-synced", () => {
   inventory = readJson(KEYS.inventory, inventory);
   locations = readJson(KEYS.locations, locations);

@@ -547,3 +547,62 @@ body.dark .panel-card:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.sync-loading-overlay[hidden] {
+  display: none;
+}
+
+.sync-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 27, 47, .42);
+  backdrop-filter: blur(4px);
+}
+
+.sync-loading-card {
+  width: min(440px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.sync-loading-card strong {
+  display: block;
+  font-size: 16px;
+}
+
+.sync-loading-card p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.sync-loading-spinner {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 3px solid var(--line);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: sync-spin .8s linear infinite;
+}
+
+@keyframes sync-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-loading-spinner {
+    animation: none;
+  }
+}
