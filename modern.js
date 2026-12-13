@@ -4,6 +4,7 @@ const KEYS = {
   shopping: "lagerklar_shopping",
   prepper: "lagerklar_prepper",
   theme: "lagerklar_theme",
+  firstRun: "lagerklar_first_run_choice",
   onboarding: "lagerklar_onboarding_dismissed"
 };
 
@@ -510,12 +511,14 @@ function updateCloudUi() {
   const connectedActions = el("cloudConnectedActions");
   const inviteForm = el("householdInviteForm");
   const passwordResetForm = el("cloudPasswordResetForm");
+  const continueWithoutAccount = el("continueWithoutAccount");
   const passwordRecovery = cloud.isPasswordRecovery?.() ?? false;
 
   if (loginForm) loginForm.hidden = !config?.url || Boolean(user);
   if (connectedActions) connectedActions.hidden = !user || passwordRecovery;
   if (inviteForm) inviteForm.hidden = !user || passwordRecovery;
   if (passwordResetForm) passwordResetForm.hidden = !passwordRecovery;
+  if (continueWithoutAccount) continueWithoutAccount.hidden = !accountPromptPending || Boolean(user);
   if (el("cloudUserEmail")) el("cloudUserEmail").textContent = user?.email || "";
   if (el("householdCode")) {
     el("householdCode").textContent = cloud.getInviteCode?.() || (user ? "Henter kode…" : "Log ind for at se kode");
@@ -523,9 +526,37 @@ function updateCloudUi() {
   const deleteDataButton = el("deleteDataButton");
   if (deleteDataButton) deleteDataButton.textContent = user ? "Slet konto og data" : "Slet lokale data";
   updateSyncStatus();
+  updateFirstRunGate();
 }
 
 let latestSyncStatus = null;
+let cloudInitializationComplete = false;
+let accountPromptPending = false;
+
+function updateFirstRunGate() {
+  const dialog = el("firstRunDialog");
+  const cloud = window.LagerklarCloud;
+  if (!dialog || !cloud) return;
+
+  const user = cloud.getUser?.();
+  if (user) {
+    localStorage.setItem(KEYS.firstRun, "account");
+    accountPromptPending = false;
+  }
+
+  const shouldShow = !user && cloudInitializationComplete &&
+    !accountPromptPending && !localStorage.getItem(KEYS.firstRun);
+  if (shouldShow && !dialog.open) dialog.showModal();
+  else if (!shouldShow && dialog.open) dialog.close();
+}
+
+function chooseLocalMode() {
+  localStorage.setItem(KEYS.firstRun, "local");
+  accountPromptPending = false;
+  el("continueWithoutAccount").hidden = true;
+  if (el("firstRunDialog").open) el("firstRunDialog").close();
+  switchView("dashboard");
+}
 
 function updateSyncStatus(detail = null) {
   const status = el("cloudSyncStatus");
@@ -1101,6 +1132,10 @@ window.addEventListener("lagerklar:data-cleared", () => {
   updateCloudUi();
 });
 
+window.LagerklarCloud.ready.then(() => {
+  cloudInitializationComplete = true;
+  updateCloudUi();
+});
 setTimeout(updateCloudUi, 300);
 
 function render() {
@@ -1126,6 +1161,16 @@ el("dismissOnboarding")?.addEventListener("click", () => {
   localStorage.setItem(KEYS.onboarding, "true");
   updateOnboarding();
 });
+el("firstRunDialog")?.addEventListener("cancel", event => event.preventDefault());
+el("firstRunAccount")?.addEventListener("click", () => {
+  accountPromptPending = true;
+  el("firstRunDialog").close();
+  switchView("cloud");
+  updateCloudUi();
+  if (window.matchMedia("(min-width: 561px)").matches) el("cloudEmail").focus();
+});
+el("firstRunLocal")?.addEventListener("click", chooseLocalMode);
+el("continueWithoutAccount")?.addEventListener("click", chooseLocalMode);
 document.querySelectorAll("[data-close-modal]").forEach(button => button.addEventListener("click", closeItemModal));
 el("headerSearch").addEventListener("click", () => { switchView("inventory"); setTimeout(() => el("inventorySearch").focus(), 100); });
 el("inventorySearch").addEventListener("input", renderInventory);

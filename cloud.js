@@ -968,6 +968,7 @@
     isPasswordRecovery: () => state.passwordRecovery,
     isConnected: () => Boolean(state.user && state.householdId)
   };
+  window.LagerklarCloud.ready = initialize();
 
   window.lagerklarSync = {
     initialize,
@@ -1006,6 +1007,4 @@
       }
     }
   });
-
-  initialize();
 })();

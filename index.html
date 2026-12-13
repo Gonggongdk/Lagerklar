@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="icons/forraadskammer.svg">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
-    <link rel="stylesheet" href="modern.css?v=20">
+    <link rel="stylesheet" href="modern.css?v=21">
 </head>
 
 <body>
@@ -228,6 +228,7 @@
                             </div>
                             <button id="sendCloudLogin" class="text-button" type="button">Send loginlink i stedet</button>
                             <button id="sendCloudPasswordReset" class="text-button" type="button">Glemt adgangskode?</button>
+                            <button id="continueWithoutAccount" class="text-button" type="button" hidden>Fortsæt uden konto — data gemmes kun på denne enhed</button>
                             <p id="cloudLoginStatus" class="cloud-login-status" role="status" aria-live="polite"></p>
                         </form>
                         <div id="cloudConnectedActions" class="cloud-actions" hidden>
@@ -366,6 +367,16 @@
         </section>
     </div>
 
+    <dialog id="firstRunDialog" class="first-run-dialog" aria-labelledby="firstRunTitle" aria-describedby="firstRunDescription">
+        <p class="eyebrow">Velkommen</p>
+        <h2 id="firstRunTitle">Kom godt i gang med Forrådskammer</h2>
+        <p id="firstRunDescription">Opret en konto eller log ind for at synkronisere dit lager mellem enheder. Du kan også fortsætte uden konto; så gemmes data kun lokalt på denne enhed.</p>
+        <div class="first-run-actions">
+            <button id="firstRunAccount" class="primary-button" type="button">Log ind eller opret konto</button>
+            <button id="firstRunLocal" class="secondary-button" type="button">Fortsæt uden konto</button>
+        </div>
+    </dialog>
+
     <div id="itemModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle" hidden>
         <div class="modal-backdrop" data-close-modal></div>
         <div class="modal-card">
@@ -403,8 +414,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-    <script src="cloud.js?v=20"></script>
-    <script src="modern.js?v=20"></script>
+    <script src="cloud.js?v=21"></script>
+    <script src="modern.js?v=21"></script>
 </body>
 
 </html>
