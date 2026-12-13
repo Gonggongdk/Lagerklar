@@ -430,9 +430,22 @@ function renderExpiry() {
 
 function renderLocations() {
   el("locationOverview").innerHTML = Object.keys(locations).length ? Object.entries(locations).map(([name, storage]) => {
-    const racks = Object.entries(storage.racks).map(([rack, shelves]) => `<div class="location-rack"><strong>${escapeHtml(rack)}</strong><span>${shelves.map(escapeHtml).join(" · ")}</span></div>`).join("");
+    const racks = Object.entries(storage.racks).map(([rack, shelves]) => {
+      const encodedLocation = escapeHtml(name);
+      const encodedRack = escapeHtml(rack);
+      const shelfList = shelves.map(shelf => `<div class="location-shelf"><span>${escapeHtml(shelf)}</span><button type="button" class="location-delete-button" data-shelf-delete="${escapeHtml(shelf)}" data-location="${encodedLocation}" data-rack="${encodedRack}" aria-label="Slet hylde ${escapeHtml(shelf)}">Slet</button></div>`).join("");
+      return `<div class="location-rack"><div class="location-rack-header"><strong>${encodedRack}</strong><button type="button" class="location-delete-button" data-rack-delete="${encodedRack}" data-location="${encodedLocation}">Slet reol</button></div><div class="location-shelves">${shelfList}</div></div>`;
+    }).join("");
     return `<article class="location-card"><div class="location-card-header"><strong>${escapeHtml(name)}</strong><button type="button" data-location-delete="${escapeHtml(name)}">Slet</button></div><div class="location-racks">${racks}</div></article>`;
   }).join("") : `<div class="empty-state">Ingen lokationer registreret.</div>`;
+}
+
+function clearInventoryLocation(path, includeDescendants = false) {
+  inventory.forEach(item => {
+    if (item.location === path || (includeDescendants && typeof item.location === "string" && item.location.startsWith(`${path} > `))) {
+      item.location = "";
+    }
+  });
 }
 
 function renderInsights() {
@@ -1295,16 +1308,45 @@ el("addShelf").addEventListener("click", () => {
 
 el("locationOverview").addEventListener("click", event => {
   const button = event.target.closest("[data-location-delete]");
-  if (!button) return;
-  const name = button.dataset.locationDelete;
-  if (!confirm(`Slet lokationen "${name}"?`)) return;
-  delete locations[name];
-  inventory.forEach(item => {
-    if (item.location?.startsWith(`${name} > `)) item.location = "";
-  });
+  if (button) {
+    const name = button.dataset.locationDelete;
+    if (!confirm(`Slet lokationen "${name}"?`)) return;
+    delete locations[name];
+    clearInventoryLocation(name, true);
+    saveAll();
+    populateLocationControls();
+    render();
+    toast("Lokation slettet");
+    return;
+  }
+
+  const rackButton = event.target.closest("[data-rack-delete]");
+  if (rackButton) {
+    const { location, rack } = rackButton.dataset;
+    if (!confirm(`Slet reolen "${rack}" fra "${location}"?`)) return;
+    if (!locations[location]?.racks?.[rack]) return;
+    delete locations[location].racks[rack];
+    clearInventoryLocation(`${location} > ${rack}`, true);
+    saveAll();
+    populateLocationControls();
+    render();
+    toast("Reol slettet");
+    return;
+  }
+
+  const shelfButton = event.target.closest("[data-shelf-delete]");
+  if (!shelfButton) return;
+  const { location, rack } = shelfButton.dataset;
+  const shelf = shelfButton.dataset.shelfDelete;
+  if (!confirm(`Slet hylden "${shelf}" fra "${rack}"?`)) return;
+  const shelves = locations[location]?.racks?.[rack];
+  if (!Array.isArray(shelves) || !shelves.includes(shelf)) return;
+  locations[location].racks[rack] = shelves.filter(name => name !== shelf);
+  clearInventoryLocation(`${location} > ${rack} > ${shelf}`);
   saveAll();
+  populateLocationControls();
   render();
-  toast("Lokation slettet");
+  toast("Hylde slettet");
 });
 
 el("calculatePrep").addEventListener("click", calculatePrep);

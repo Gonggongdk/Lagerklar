@@ -162,8 +162,11 @@ button { cursor: pointer; }
 .location-card-header strong { font-size: 15px; }
 .location-card-header button { border: 0; background: transparent; color: var(--red); }
 .location-racks { display: grid; gap: 7px; margin-top: 12px; }
-.location-rack { display: flex; justify-content: space-between; gap: 10px; border-radius: 10px; background: var(--surface-2); padding: 9px 10px; font-size: 12px; }
-.location-rack span { color: var(--muted); }
+.location-rack { display: grid; gap: 8px; border-radius: 10px; background: var(--surface-2); padding: 9px 10px; font-size: 12px; }
+.location-rack-header, .location-shelf { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.location-shelves { display: grid; gap: 6px; }
+.location-shelf { padding-left: 10px; color: var(--muted); }
+.location-delete-button { border: 0; background: transparent; color: var(--red); cursor: pointer; font: inherit; }
 
 .category-value-chart { display: grid; gap: 12px; margin-top: 18px; }
 .value-row { display: grid; grid-template-columns: 110px 1fr 100px; align-items: center; gap: 10px; }
